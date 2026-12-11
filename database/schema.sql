@@ -6,7 +6,7 @@ CREATE DATABASE IF NOT EXISTS steel_plant CHARACTER SET utf8mb4 COLLATE utf8mb4_
 USE steel_plant;
 
 SET FOREIGN_KEY_CHECKS = 0;
-DROP TABLE IF EXISTS audit_logs, purchase_files, labour_payments, labourers, expenses, expense_types, payment_allocations, payments, supplier_opening_balances,
+DROP TABLE IF EXISTS backup_runs, audit_logs, purchase_files, labour_payments, labourers, expenses, expense_types, payment_allocations, payments, supplier_opening_balances,
   stock_adjustments, stock_transactions, purchase_items, purchases, suppliers, materials,
   material_categories, doc_sequences, company_settings, users;
 SET FOREIGN_KEY_CHECKS = 1;
@@ -266,6 +266,20 @@ CREATE TABLE payment_allocations (
   FOREIGN KEY (purchase_id) REFERENCES purchases(id),
   FOREIGN KEY (opening_balance_id) REFERENCES supplier_opening_balances(id),
   INDEX idx_alloc_purchase (purchase_id)
+);
+
+-- One row per backup run (npm run backup). Shown in Settings > Backups.
+CREATE TABLE backup_runs (
+  id            INT AUTO_INCREMENT PRIMARY KEY,
+  started_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  finished_at   DATETIME NULL,
+  status        ENUM('RUNNING','OK','WARNING','FAILED') NOT NULL,
+  db_file       VARCHAR(255) NULL,
+  db_bytes      BIGINT NULL,
+  files_copied  INT NOT NULL DEFAULT 0,
+  usb_path      VARCHAR(255) NULL,           -- NULL when the USB drive was not plugged in
+  message       VARCHAR(500) NOT NULL,
+  INDEX idx_backup_runs_started (started_at)
 );
 
 -- Photos or PDFs of a supplier's bill. The file itself is kept on the server disk (UPLOAD_DIR);

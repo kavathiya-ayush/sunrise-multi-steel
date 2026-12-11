@@ -15,6 +15,7 @@ process.env.DB_PASSWORD = process.env.DB_ROOT_PASSWORD || '';
 // Uploaded bill files go to a throwaway folder, never the real uploads folder.
 const uploadDir = (await import('node:path')).join((await import('node:os')).tmpdir(), `spm-test-uploads-${process.pid}`);
 process.env.UPLOAD_DIR = uploadDir;
+process.env.BACKUP_DIR = `${uploadDir}-backups`;
 
 let server, base, pool;
 const tokens = {};
@@ -60,6 +61,7 @@ after(async () => {
   server?.close();
   await pool?.end();
   await (await import('node:fs/promises')).rm(uploadDir, { recursive: true, force: true });
+  await (await import('node:fs/promises')).rm(process.env.BACKUP_DIR, { recursive: true, force: true });
 });
 
 test('login rejects a wrong password and missing tokens', async () => {
@@ -409,4 +411,34 @@ test('bill files: photo or PDF checked by content, served back, only a manager r
   assert.equal((await api('DELETE', `/purchases/${p.id}/files/${saved.id}`, null, 'store')).status, 403);
   await ok('DELETE', `/purchases/${p.id}/files/${saved.id}`, null, 'manager');
   assert.equal((await ok('GET', `/purchases/${p.id}/files`, null, 'store')).length, 1);
+});
+
+test('backup: the copy restores with every row, bill files are copied, old copies are pruned', async () => {
+  const fs = await import('node:fs/promises');
+  const path = await import('node:path');
+  const b = await import('../src/services/backupService.js');
+  const folder = path.join(process.env.BACKUP_DIR, 'database');
+  const dump = await b.dumpDatabase(folder);
+  assert.ok(dump.bytes > 1000);
+  const check = await b.verifyDump(dump.file);
+  assert.ok(check.tables >= 18);
+  assert.deepEqual(check.changed, []);
+
+  // Bill files: the second copy only takes new ones
+  const [p] = (await ok('GET', '/purchases?all=1')).rows;
+  await fetch(`${base}/purchases/${p.id}/files`, { method: 'POST', body: Buffer.from('%PDF-1.4 backup'), headers: { 'Content-Type': 'application/pdf', Authorization: `Bearer ${tokens.store}` } });
+  const to = path.join(process.env.BACKUP_DIR, 'uploads');
+  const first = await b.mirrorFiles(uploadDir, to);
+  assert.ok(first.copied >= 1);
+  assert.equal((await b.mirrorFiles(uploadDir, to)).copied, 0);
+
+  // Pruning: copies older than the limit go, but the newest 7 always stay
+  const old = Date.now() / 1000 - 40 * 86400;
+  for (let i = 0; i < 9; i++) {
+    const f = path.join(folder, `steel_plant_old_${i}.sql.gz`);
+    await fs.writeFile(f, 'x');
+    await fs.utimes(f, old + i, old + i);
+  }
+  assert.equal(await b.pruneOld(folder, 30), 3); // 10 files, newest 7 kept, 3 old ones removed
+  assert.ok((await fs.readdir(folder)).includes(path.basename(dump.file)));
 });

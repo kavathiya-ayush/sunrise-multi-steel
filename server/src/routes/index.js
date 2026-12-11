@@ -2,7 +2,7 @@ import express, { Router } from 'express';
 import { UPLOAD_TYPES, MAX_FILE_BYTES } from '../services/fileService.js';
 import { authenticate, allow } from '../middleware/auth.js';
 import {
-  auth, userCtl, materialCtl, stockCtl, supplierCtl, purchaseCtl, paymentCtl, expenseCtl, labourCtl, settingsCtl, dashboardCtl, reportCtl,
+  auth, userCtl, materialCtl, stockCtl, supplierCtl, purchaseCtl, paymentCtl, expenseCtl, labourCtl, settingsCtl, dashboardCtl, reportCtl, backupCtl,
 } from '../controllers/index.js';
 
 const r = Router();
@@ -81,6 +81,8 @@ r.post('/labour/payments/:id/cancel', allow('labour.cancel'), labourCtl.cancel);
 
 r.get('/settings', settingsCtl.get);
 r.put('/settings', allow('settings.manage'), settingsCtl.update);
+r.get('/backups', allow('settings.manage'), backupCtl.status);
+r.post('/backups/run', allow('settings.manage'), backupCtl.run);
 
 r.get('/reports', reportCtl.catalog);
 r.get('/reports/:key', reportCtl.run); // permission checked per report group

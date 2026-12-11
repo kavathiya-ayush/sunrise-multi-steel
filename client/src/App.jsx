@@ -8,6 +8,7 @@ import { AppLayout } from './layouts/AppLayout';
 import { LoginPage } from './pages/LoginPage';
 import { UsersPage } from './pages/UsersPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { BackupsPage } from './pages/BackupsPage';
 import { DashboardPage } from './features/dashboard/DashboardPage';
 import { MaterialsPage } from './features/stock/MaterialsPage';
 import { StockEntriesPage } from './features/stock/MovementPages';
@@ -96,6 +97,7 @@ export default function App() {
               <Route element={<Section id="settings" />}>
                 <Route path="settings" element={<SettingsPage />} />
                 <Route path="users" element={page('users.manage', <UsersPage />)} />
+                <Route path="settings/backups" element={page('settings.manage', <BackupsPage />)} />
               </Route>
               <Route path="*" element={<EmptyState title="Page not found" text="Use the menu to find what you need" />} />
             </Route>

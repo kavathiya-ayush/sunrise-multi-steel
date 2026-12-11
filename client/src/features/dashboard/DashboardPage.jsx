@@ -50,7 +50,9 @@ export function DashboardPage() {
   const { can } = useAuth();
   const [d, setD] = useState(null);
   const [error, setError] = useState(null);
+  const [backupWarning, setBackupWarning] = useState(null);
   useEffect(() => { api.get('/dashboard').then(setD).catch((e) => setError(e.message)); }, []);
+  useEffect(() => { if (can('settings.manage')) api.get('/backups').then((b) => setBackupWarning(b.warning)).catch(() => {}); }, [can]);
 
   if (error) return <EmptyState title="Could not load the dashboard" text={error} />;
   if (!d) return <Spinner />;
@@ -68,6 +70,12 @@ export function DashboardPage() {
           {can('expenses.create') && <Button to="/expenses?new=1" icon={Banknote}>Add expense</Button>}
           {can('payments.create') && <Button to="/payments/new" icon={Wallet}>Pay supplier</Button>}
         </>} />
+
+      {backupWarning && (
+        <Link to="/settings/backups" className="mb-4 flex items-center gap-2 rounded-lg border border-warn/30 bg-warn-soft px-4 py-3 text-sm text-warn hover:underline">
+          <AlertTriangle size={16} className="shrink-0" /> Backup: {backupWarning}
+        </Link>
+      )}
 
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Stat label="Stock value" value={money(s.stock_value)} note={`${count(s.active_materials)} materials in use`} />

@@ -10,6 +10,8 @@ import * as expenses from '../services/expenseService.js';
 import * as labour from '../services/labourService.js';
 import * as files from '../services/fileService.js';
 import * as settings from '../services/settingsService.js';
+import * as backups from '../services/backupService.js';
+import { query as dbQuery } from '../config/db.js';
 import { dashboard as dashboardData } from '../services/dashboardService.js';
 import * as reports from '../services/reportService.js';
 import { can } from '../config/permissions.js';
@@ -116,6 +118,11 @@ export const labourCtl = {
   advance: async (req, res) => res.status(201).json(await labour.giveAdvance(V.advanceSchema.parse(req.body), req.user)),
   salary: async (req, res) => res.status(201).json(await labour.paySalary(V.salarySchema.parse(req.body), req.user)),
   cancel: async (req, res) => res.json(await labour.cancelLabourPayment(id(req), reason(req), req.user)),
+};
+
+export const backupCtl = {
+  status: async (_req, res) => res.json(await backups.backupStatus(dbQuery)),
+  run: async (_req, res) => res.status(202).json(await backups.startBackup(dbQuery)),
 };
 
 export const settingsCtl = {

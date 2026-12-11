@@ -4,6 +4,7 @@
 //   2. Expense tracker: the expense types and expenses tables.
 //   3. Labour salary: the labourers and labour_payments tables.
 //   4. Bill photos and PDFs attached to purchases: the purchase_files table.
+//   5. Backups: the backup_runs table.
 import { readFile } from 'node:fs/promises';
 import mysql from 'mysql2/promise';
 import { env } from '../config/env.js';
@@ -29,7 +30,7 @@ try {
 
   // New tables exactly as schema.sql defines them.
   const schema = await readFile(new URL('../../../database/schema.sql', import.meta.url), 'utf8');
-  for (const table of ['expense_types', 'expenses', 'labourers', 'labour_payments', 'purchase_files']) {
+  for (const table of ['expense_types', 'expenses', 'labourers', 'labour_payments', 'purchase_files', 'backup_runs']) {
     const ddl = schema.match(new RegExp(`CREATE TABLE ${table} \\([\\s\\S]*?\\n\\);`))[0].replace('CREATE TABLE', 'CREATE TABLE IF NOT EXISTS');
     await conn.query(ddl);
     console.log(`Table ${table} ready`);

@@ -10,7 +10,10 @@
     "db:demo": "node src/scripts/demoData.js",
     "test": "node --test --test-concurrency=1",
     "db:migrate": "node src/scripts/migrate.js",
-    "user:add": "node src/scripts/addUser.js"
+    "user:add": "node src/scripts/addUser.js",
+    "backup": "node src/scripts/backup.js",
+    "db:restore": "node src/scripts/restore.js",
+    "backup:schedule": "node src/scripts/scheduleBackup.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

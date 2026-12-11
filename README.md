@@ -100,6 +100,45 @@ npm --prefix client run build
 
 Serve `client/dist` with any web server that forwards `/api` to the Node server (`npm --prefix server start`). Change every value in `.env` before going live.
 
+## Backups
+
+Every evening at 19:00 the computer makes a copy of the database and all bill photos/PDFs. If the computer is off at 19:00, the copy is made as soon as it is next switched on. It waits up to 15 minutes for MySQL to start.
+
+**Where the copies go:**
+
+- `C:\Sunrise-Backups` on this computer (`BACKUP_DIR`). Database copies from the last 30 days are kept, and the newest 7 are never deleted.
+- The **USB drive named `SUNRISE-BKP`** (`BACKUP_USB_LABEL`), whatever drive letter it gets. C: and D: on this computer are the same physical disk, so **only the USB copy survives a disk failure**. To prepare a drive: plug it in, right-click it in File Explorer → **Rename** → `SUNRISE-BKP`, and leave it plugged in.
+
+**Each copy is checked.** After the copy is made it is loaded into a scratch database (`steel_plant_backup_check`), and every table's rows are compared with the live data. A copy that can't be restored is reported as **Failed**.
+
+**See the results:** **Settings → Backups** (Admin) lists every run and has a **Back up now** button. The Admin's dashboard shows a warning when the last backup failed, when there has been no backup for 2 days, or when the USB drive was missing. Every run is also written to `C:\Sunrise-Backups\backup-log.txt`.
+
+**Set up on a new computer (once):**
+
+```powershell
+npm --prefix server run backup:schedule
+```
+
+Add `-- 20:30` for another time, or `-- --remove` to stop the schedule. It shows in Windows **Task Scheduler** as "Sunrise Multi Steel backup". Run a backup by hand with `npm --prefix server run backup`.
+
+**Bring data back (restore):**
+
+1. Stop the app.
+2. List the copies:
+
+   ```powershell
+   npm --prefix server run db:restore
+   ```
+
+3. Restore one. This replaces all current data with that copy. The current data is saved first as `before-restore_<date>.sql.gz`, so a wrong restore can be undone:
+
+   ```powershell
+   npm --prefix server run db:restore -- "E:\Sunrise-Backups\database\steel_plant_2026-12-11_1900.sql.gz" --yes
+   ```
+
+   Missing bill files are copied back from the `uploads` folder next to that `database` folder.
+4. Start the app again.
+
 ## 4. Tests
 
 ```powershell
@@ -118,6 +157,7 @@ The tests use a separate database, `steel_plant_test`, which they recreate on ev
 - Labour salary: daily and monthly pay worked out exactly, advances cut once, one salary per person per month, workers kept out.
 - Expenses: duplicates and unlisted types refused, "Other expense" needs a note, only a Manager or Admin cancels, cancelled expenses never count.
 - Expense types: a worker adds a new type and uses it at once; only a Manager or Admin deactivates one, after which it is refused.
+- Backup: the copy restores with every row, bill files are copied once, old copies are pruned while the newest 7 stay.
 - Bill files: photos and PDFs are checked by their content (a renamed text file is refused), the 10 MB limit holds, only logged-in users can open them, and only a Manager or Admin removes them.
 - A purchase can't be cancelled while payments are applied or after its stock has been issued.
 
@@ -227,7 +267,7 @@ server/                 Express API
   src/services/         business rules and SQL (stock, purchases, payments, reports, ...)
   src/validators/       Zod schemas for every request body
   src/config/           env, DB pool, permissions
-  src/scripts/          db:init, db:demo, db:migrate, user:add
+  src/scripts/          db:init, db:demo, db:migrate, user:add, backup, db:restore, backup:schedule
   uploads/              bill photos and PDFs (not in git; back it up)
   test/                 decimal and end-to-end workflow tests
 database/schema.sql     tables, keys, constraints, indexes
