@@ -1,0 +1,25 @@
+{
+  "name": "steel-plant-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "db:init": "node src/scripts/initDb.js",
+    "db:demo": "node src/scripts/demoData.js",
+    "test": "node --test --test-concurrency=1",
+    "db:migrate": "node src/scripts/migrate.js",
+    "user:add": "node src/scripts/addUser.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "helmet": "^9.0.0",
+    "jsonwebtoken": "^9.0.3",
+    "mysql2": "^3.26.6",
+    "zod": "^4.6.7"
+  }
+}

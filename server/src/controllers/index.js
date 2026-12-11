@@ -1,0 +1,113 @@
+// Thin HTTP layer: validate input with the shared schemas, call a service, send JSON.
+import * as V from '../validators/index.js';
+import * as users from '../services/userService.js';
+import * as materials from '../services/materialService.js';
+import * as stock from '../services/stockService.js';
+import * as suppliers from '../services/supplierService.js';
+import * as purchases from '../services/purchaseService.js';
+import * as payments from '../services/paymentService.js';
+import * as expenses from '../services/expenseService.js';
+import * as labour from '../services/labourService.js';
+import * as settings from '../services/settingsService.js';
+import { dashboard as dashboardData } from '../services/dashboardService.js';
+import * as reports from '../services/reportService.js';
+import { can } from '../config/permissions.js';
+
+const id = (req) => Number(req.params.id);
+const reason = (req) => V.cancelSchema.parse(req.body).reason;
+
+export const auth = {
+  login: async (req, res) => res.json(await users.login(V.loginSchema.parse(req.body))),
+  me: (req, res) => res.json(users.profile(req.user)),
+  changePassword: async (req, res) => res.json(await users.changePassword(req.user, V.changePasswordSchema.parse(req.body))),
+};
+
+export const userCtl = {
+  list: async (_req, res) => res.json(await users.listUsers()),
+  approvers: async (_req, res) => res.json(await users.approverOptions()),
+  create: async (req, res) => res.status(201).json(await users.createUser(V.userSchema.parse(req.body), req.user)),
+  update: async (req, res) => res.json(await users.updateUser(id(req), V.userSchema.parse(req.body), req.user)),
+};
+
+export const materialCtl = {
+  categories: async (_req, res) => res.json(await materials.listCategories()),
+  createCategory: async (req, res) => res.status(201).json(await materials.createCategory(V.categorySchema.parse(req.body), req.user)),
+  updateCategory: async (req, res) => res.json(await materials.updateCategory(id(req), V.categorySchema.parse(req.body), req.user)),
+  list: async (req, res) => res.json(await materials.listMaterials(req.query)),
+  options: async (_req, res) => res.json(await materials.materialOptions()),
+  create: async (req, res) => res.status(201).json(await materials.createMaterial(V.materialSchema.parse(req.body), req.user)),
+  update: async (req, res) => res.json(await materials.updateMaterial(id(req), V.materialSchema.parse(req.body), req.user)),
+  remove: async (req, res) => res.json(await materials.deleteMaterial(id(req), req.user)),
+};
+
+export const stockCtl = {
+  // Stock in and stock out in one list; ?type=IN or ?type=OUT narrows it.
+  entries: async (req, res) => res.json(await stock.listMovements(
+    { IN: ['INWARD', 'PURCHASE'], OUT: ['OUTWARD'] }[req.query.type] || ['INWARD', 'PURCHASE', 'OUTWARD'], req.query)),
+  inward: async (req, res) => res.json(await stock.listMovements(['INWARD', 'PURCHASE'], req.query)),
+  outward: async (req, res) => res.json(await stock.listMovements(['OUTWARD'], req.query)),
+  createInward: async (req, res) => res.status(201).json(await stock.createInward(V.inwardSchema.parse(req.body), req.user)),
+  createOutward: async (req, res) => res.status(201).json(await stock.createOutward(V.outwardSchema.parse(req.body), req.user)),
+  cancel: async (req, res) => res.json(await stock.cancelMovement(id(req), reason(req), req.user)),
+  adjustments: async (req, res) => res.json(await stock.listAdjustments(req.query)),
+  createAdjustment: async (req, res) => res.status(201).json(await stock.createAdjustment(V.adjustmentSchema.parse(req.body), req.user)),
+  current: async (req, res) => res.json(await stock.currentStock(req.query)),
+  ledger: async (req, res) => res.json(await stock.ledger(id(req), req.query)),
+};
+
+export const supplierCtl = {
+  list: async (req, res) => res.json(await suppliers.listSuppliers(req.query)),
+  options: async (_req, res) => res.json(await suppliers.supplierOptions()),
+  get: async (req, res) => {
+    const s = await suppliers.getSupplier(id(req));
+    if (!can(req.user.role, 'payments.view')) delete s.payments; // storekeepers see purchases, not payments
+    res.json(s);
+  },
+  create: async (req, res) => res.status(201).json(await suppliers.createSupplier(V.supplierSchema.parse(req.body), req.user)),
+  update: async (req, res) => res.json(await suppliers.updateSupplier(id(req), V.supplierSchema.parse(req.body), req.user)),
+  remove: async (req, res) => res.json(await suppliers.deleteSupplier(id(req), req.user)),
+  outstanding: async (req, res) => res.json(await suppliers.outstanding(req.query)),
+  payables: async (req, res) => res.json(await payments.payables(id(req))),
+};
+
+export const purchaseCtl = {
+  list: async (req, res) => res.json(await purchases.listPurchases(req.query)),
+  get: async (req, res) => res.json(await purchases.getPurchase(id(req))),
+  create: async (req, res) => res.status(201).json(await purchases.createPurchase(V.purchaseSchema.parse(req.body), req.user)),
+  cancel: async (req, res) => res.json(await purchases.cancelPurchase(id(req), reason(req), req.user)),
+};
+
+export const paymentCtl = {
+  list: async (req, res) => res.json(await payments.listPayments(req.query)),
+  get: async (req, res) => res.json(await payments.getPayment(id(req))),
+  create: async (req, res) => res.status(201).json(await payments.createPayment(V.paymentSchema.parse(req.body), req.user)),
+  cancel: async (req, res) => res.json(await payments.cancelPayment(id(req), reason(req), req.user)),
+};
+
+export const expenseCtl = {
+  list: async (req, res) => res.json(await expenses.listExpenses(req.query)),
+  create: async (req, res) => res.status(201).json(await expenses.createExpense(V.expenseSchema.parse(req.body), req.user)),
+  cancel: async (req, res) => res.json(await expenses.cancelExpense(id(req), reason(req), req.user)),
+};
+
+export const labourCtl = {
+  list: async (req, res) => res.json(await labour.listLabourers(req.query)),
+  create: async (req, res) => res.status(201).json(await labour.saveLabourer(null, V.labourerSchema.parse(req.body), req.user)),
+  update: async (req, res) => res.json(await labour.saveLabourer(id(req), V.labourerSchema.parse(req.body), req.user)),
+  payments: async (req, res) => res.json(await labour.listLabourPayments(req.query)),
+  advance: async (req, res) => res.status(201).json(await labour.giveAdvance(V.advanceSchema.parse(req.body), req.user)),
+  salary: async (req, res) => res.status(201).json(await labour.paySalary(V.salarySchema.parse(req.body), req.user)),
+  cancel: async (req, res) => res.json(await labour.cancelLabourPayment(id(req), reason(req), req.user)),
+};
+
+export const settingsCtl = {
+  get: async (_req, res) => res.json(await settings.getSettings()),
+  update: async (req, res) => res.json(await settings.updateSettings(V.settingsSchema.parse(req.body), req.user)),
+};
+
+export const dashboardCtl = { get: async (req, res) => res.json(await dashboardData(req.user)) };
+
+export const reportCtl = {
+  catalog: (req, res) => res.json(reports.catalog(req.user)),
+  run: async (req, res) => res.json(await reports.runReport(req.params.key, req.query, req.user)),
+};

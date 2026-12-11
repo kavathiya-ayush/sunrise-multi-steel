@@ -1,0 +1,8 @@
+node_modules/
+.env
+dist/
+*.log
+
+# Not part of the software: photos of paper reports and a Claude skill file
+images/
+find-skills/

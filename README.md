@@ -1,0 +1,231 @@
+# Steel Plant Stock & Payment Management System
+
+A web application for a steel plant or induction-furnace office with two jobs:
+
+1. **Stock management**: materials, stock inward and outward, adjustments, current stock, the stock ledger and weighted-average valuation.
+2. **Payment management**: supplier payments against purchase invoices, partial payments, outstanding balances and printable receipts.
+
+Supplier records and purchase records exist only to support those two jobs. Posting a purchase adds its stock and records the amount payable, in one step.
+
+**Stack:** React 19 + Vite, Tailwind CSS 4, React Router, React Hook Form + Zod, Recharts, and Lucide icons. The backend is Node.js + Express 5 with JWT auth, password hashing and MySQL.
+
+---
+
+## 1. Requirements
+
+| Tool | Version | Check |
+|---|---|---|
+| Node.js | 20 or newer (tested on 24) | `node --version` |
+| MySQL or MariaDB | MySQL 8+ or MariaDB 10.4+ | `mysql --version` |
+
+**On Windows with XAMPP:** start **MySQL** from the XAMPP Control Panel. XAMPP's MariaDB works as is, and its `root` user has no password by default.
+
+## 2. Setup (first time)
+
+Run these from the project folder.
+
+**1. Create your settings file.** Copy the example and edit it:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+In `.env`, set at least:
+
+- `DB_ROOT_USER` / `DB_ROOT_PASSWORD`: a MySQL admin account. It's used only to create the database and the app's own MySQL user.
+- `DB_PASSWORD`: a long random password for the app's MySQL user `steel_app`.
+- `JWT_SECRET`: at least 32 random characters. You can generate one with:
+  ```powershell
+  node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
+  ```
+- `ADMIN_USERNAME` / `ADMIN_PASSWORD`: your first login.
+
+**2. Install the packages:**
+
+```powershell
+npm --prefix server install
+```
+
+```powershell
+npm --prefix client install
+```
+
+**3. Create the database.** This makes the tables, the app's MySQL user (data rights only), the admin login, the 6 material categories and the 21 stock items from the plant's stock list:
+
+```powershell
+npm --prefix server run db:init
+```
+
+**4. Optional demo data.** This adds 5 suppliers, 10 purchases, issues, an adjustment, payments and two demo logins: `store` (Worker) and `manager` (Manager). Both use `DEMO_PASSWORD` from `.env`.
+
+```powershell
+npm --prefix server run db:demo
+```
+
+Skip this step for a real plant. To start again from empty, run `npm --prefix server run db:init -- --reset`. **This deletes all data.**
+
+**5. Add logins.** Create one login per person. The password is generated, saved in `.env` as `<USERNAME>_PASSWORD`, and never printed:
+
+```powershell
+npm --prefix server run user:add -- WORKER store.worker "Store Worker"
+```
+
+Give the password to that person; they can change it after signing in. An admin can also add people, change roles and reset passwords in **Settings → Users**.
+
+**Updating an older copy.** If your database was made before the expense tracker, run this once. It keeps all data, adds the expense and labour salary tables, and turns Storekeepers into Workers and Accountants into Managers:
+
+```powershell
+npm --prefix server run db:migrate
+```
+
+## 3. Run
+
+Open two terminals.
+
+```powershell
+npm --prefix server run dev
+```
+
+```powershell
+npm --prefix client run dev
+```
+
+Then open **http://localhost:5173** and log in. The client sends `/api` requests to the server on port 5000.
+
+**For office use (production build):**
+
+```powershell
+npm --prefix client run build
+```
+
+Serve `client/dist` with any web server that forwards `/api` to the Node server (`npm --prefix server start`). Change every value in `.env` before going live.
+
+## 4. Tests
+
+```powershell
+npm --prefix server test
+```
+
+The tests use a separate database, `steel_plant_test`, which they recreate on every run, so your data is never touched. They check the acceptance criteria end to end over the real API:
+
+- Login, and role permissions on every restricted API.
+- Opening stock, and stock changing exactly once per purchase, with KG ↔ MT conversion.
+- Weighted-average outward value, refusal of negative stock, and two simultaneous issues that can't both take the last stock.
+- Adjustments keep the before and after balance and need an Admin or Manager approver.
+- The ledger and current stock agree.
+- Partial payments, overpayment refused, double-click protection, opening-balance payments, and payment cancellation.
+- Dashboard totals equal report totals, and every one of the 26 reports runs.
+- Labour salary: daily and monthly pay worked out exactly, advances cut once, one salary per person per month, workers kept out.
+- Expenses: duplicates and unlisted types refused, "Other expense" needs a note, only a Manager or Admin cancels, cancelled expenses never count.
+- A purchase can't be cancelled while payments are applied or after its stock has been issued.
+
+---
+
+## 5. Menu
+
+The menu has eight entries. Related pages sit as tabs at the top of each one.
+
+| Menu | Tabs |
+|---|---|
+| Dashboard | — |
+| Stock | Current stock · Stock in and out · Adjustments · Stock ledger · Materials |
+| Purchases | Purchase bills · Suppliers |
+| Payments | Supplier dues · Pay supplier · Payment history |
+| Expenses | One list with an **Add expense** button |
+| Labour salary | Salary and advances · Labourers (Admin and Manager only) |
+| Reports | Stock reports · Purchase reports · Payment reports · Expense reports |
+| Settings | Company settings · Users |
+
+Each role sees only the entries and tabs it may use. Every table has one **Download** button for Excel, PDF and print.
+
+## 6. How the numbers work
+
+**Money and quantities are exact.** MySQL stores everything as `DECIMAL`. The server calculates with whole-number arithmetic (`server/src/utils/decimal.js`) and never uses floating point. The browser uses the same file to preview totals, but the server always recalculates and ignores totals sent by the browser.
+
+**One entry per delivery:**
+
+- When goods arrive from a supplier, the worker enters them once, with **Goods received**: the supplier, the bill number and the items. That single entry adds the stock and records the amount owed.
+- There is no separate "stock in" for supplier goods, so a delivery can't be counted twice. The only other way stock comes in is **Return to store**, for unused material coming back from a department. A return has no supplier and no rate, and comes back at the average cost.
+
+**Stock:**
+
+- The `stock_transactions` table is the ledger and the source of truth. Every stock change writes one row there and updates the material's cached balance in the same database transaction, while holding a lock on the material's row.
+- Current stock = opening + inward − outward ± adjustments.
+- Units: each material has a base unit. KG and MT convert (1 MT = 1,000 KG). Litre and Nos never convert.
+- Valuation is weighted average. Inward stock adds its value and recalculates the average cost. Outward stock leaves at the average cost; issuing the last of a material takes its whole remaining value, so no rounding is left behind. Purchased stock is valued before GST.
+- Negative stock is refused unless an admin turns on **Settings → Company settings → Allow negative stock**.
+- If a material has opening stock, no entry can be dated before the day it was counted.
+
+**Payables:**
+
+- A purchase's value is its grand total. A payment is money paid against purchases. A payment's amount always equals the sum of its allocations, so nothing is counted twice.
+- Outstanding = opening payable + posted purchases − active payments. Opening balances are stored separately, so they are never counted as purchases.
+- Each payment is split across invoices (or the opening balance), and no allocation may be more than what is still due. Invoice status is Unpaid, Partially paid or Paid.
+
+**Corrections and audit:**
+
+- Nothing posted is ever deleted.
+- Cancelling a direct inward or outward entry posts a reversal row and keeps the original.
+- Cancelling a purchase reverses its stock. This only works when no payments are applied and the stock is still in the store.
+- Cancelling a payment keeps it, marked as cancelled, and returns its amount to the invoices.
+- Every cancellation needs a reason. Cancellations, adjustments, postings and user changes are all written to `audit_logs`.
+
+**Expenses:**
+
+- An expense is money spent on running the plant that never becomes stock: electricity, furnace and refractory consumption, CCM consumption, maintenance and repair, gas and fuel, water, laboratory. The admin edits this list in **Settings → Company settings**. **Other expense** is always offered too, and then needs a note saying what it was.
+- Stock materials are never expenses. They come in once with Goods received. Material taken from the store for the furnace, CCM or laboratory is already counted as stock out, so use those expense types only for things bought and used straight away. Freight on a supplier's bill goes in that bill's other charges.
+- Wrong expenses are cancelled with a reason, never deleted, and stop counting in every total.
+- There is no profit figure: sales are not recorded in this software.
+
+**Labour salary:**
+
+- Each labourer is paid a **daily wage** or a **monthly salary**. At month end you type the days worked (half days allowed).
+- Daily wage: rate × days. Monthly salary: salary × days ÷ days in that month, so a full month is exactly the salary.
+- Extra (overtime or bonus) is added; advances given earlier are cut. The advance cut can never be more than the pending advance or the salary earned.
+- Pending advance is always worked out from the entries, never typed in. Each person can be paid only one salary per month; to correct it, cancel it and pay again.
+- An advance that has already been cut from a salary can't be cancelled until that salary is cancelled.
+- Changing someone's rate affects only salaries paid after the change.
+
+**Double submission:**
+
+- Each form sends a request id, and the server ignores a second submit with the same id.
+- A supplier's invoice number can be posted only once.
+
+## 7. Roles
+
+| Role | Can do |
+|---|---|
+| Admin | The owner. Everything, including users, categories, settings and cancelling purchases and payments |
+| Manager | Runs the plant: all stock work, suppliers, paying suppliers, expenses and all reports. Approves adjustments and cancels wrong stock entries and expenses. Pays labour salaries and advances |
+| Worker | Store and gate: goods received, stock out, return to store, adjustments (a Manager approves), materials, expenses, stock and purchase reports. Sees rates and values, but not supplier payments or labour salaries |
+
+The server checks permissions on every API (`server/src/config/permissions.js`). The client reads the same list to hide menus.
+
+## 8. Project structure
+
+```
+client/                 React app (Vite)
+  src/components/       Table, dropdowns, dialogs, document layout
+  src/features/         dashboard, stock, suppliers, purchases, payments, reports
+  src/pages/            login, users, settings
+  src/hooks/ services/ utils/
+server/                 Express API
+  src/routes/           every endpoint and its permission
+  src/controllers/      input validation → service
+  src/services/         business rules and SQL (stock, purchases, payments, reports, ...)
+  src/validators/       Zod schemas for every request body
+  src/config/           env, DB pool, permissions
+  src/scripts/          db:init, db:demo, db:migrate, user:add
+  test/                 decimal and end-to-end workflow tests
+database/schema.sql     tables, keys, constraints, indexes
+database/seed.sql       the plant's stock items (codes, names, categories)
+.env.example            every setting, with comments
+```
+
+## 9. Known limits
+
+- **Credit notes and supplier returns** aren't built. To correct a purchase that has no payments and whose stock is still in the store, cancel it and post it again.
+- **Advance payments** (paying before an invoice exists) are refused. Every payment must be applied to an invoice or the opening balance.
+- **Opening stock** is fixed once a material is created. Correct it with a stock adjustment.
+- **PDF exports** show amounts as plain figures under an "(INR)" heading, because the PDF's built-in font has no rupee sign. Excel and printed pages show ₹.
+- **Logging out** removes the login from that browser only. A copied login token stays valid until it expires (`JWT_EXPIRES`, 10 hours by default). Deactivating a user blocks them at once.

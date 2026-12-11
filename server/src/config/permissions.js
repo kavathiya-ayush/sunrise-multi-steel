@@ -1,0 +1,42 @@
+// What each role may do. The server checks these on every API; the client gets the
+// same list from /api/auth/me to hide menus and buttons.
+//   ADMIN   the owner: everything
+//   MANAGER runs the plant: stock, suppliers, payments, expenses, reports; approves adjustments
+//   WORKER  store and gate: goods received, stock out, returns, adjustments, expenses
+const ALL = ['ADMIN', 'MANAGER', 'WORKER'];
+const BOSS = ['ADMIN', 'MANAGER'];
+
+export const ROLES = ALL;
+
+export const PERMISSIONS = {
+  'dashboard.view':      ALL,
+  'stock.view':          ALL,
+  'materials.manage':    ALL,
+  'categories.manage':   ['ADMIN'],
+  'stock.move':          ALL,                 // stock out, return to store
+  'stock.adjust':        ALL,                 // an admin or manager must approve each one
+  'stock.cancel':        BOSS,
+  'suppliers.view':      ALL,
+  'suppliers.manage':    BOSS,
+  'purchases.view':      ALL,
+  'purchases.create':    ALL,                 // goods received
+  'purchases.cancel':    ['ADMIN'],
+  'payments.view':       BOSS,
+  'payments.create':     BOSS,
+  'payments.cancel':     ['ADMIN'],
+  'expenses.view':       ALL,
+  'expenses.create':     ALL,
+  'expenses.cancel':     BOSS,
+  'labour.view':         BOSS,             // labour salary and advances
+  'labour.manage':       BOSS,
+  'labour.cancel':       BOSS,
+  'reports.stock':       ALL,
+  'reports.purchase':    ALL,
+  'reports.payment':     BOSS,
+  'reports.expense':     BOSS,
+  'users.manage':        ['ADMIN'],
+  'settings.manage':     ['ADMIN'],
+};
+
+export const can = (role, perm) => Boolean(PERMISSIONS[perm]?.includes(role));
+export const permissionsFor = (role) => Object.keys(PERMISSIONS).filter((p) => can(role, p));
