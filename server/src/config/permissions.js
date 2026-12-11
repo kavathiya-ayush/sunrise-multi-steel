@@ -21,12 +21,14 @@ export const PERMISSIONS = {
   'purchases.view':      ALL,
   'purchases.create':    ALL,                 // goods received
   'purchases.cancel':    ['ADMIN'],
+  'purchases.files.delete': BOSS,          // remove a wrong bill photo; anyone entering purchases can add one
   'payments.view':       BOSS,
   'payments.create':     BOSS,
   'payments.cancel':     ['ADMIN'],
   'expenses.view':       ALL,
   'expenses.create':     ALL,
   'expenses.cancel':     BOSS,
+  'expense_types.manage': BOSS,             // deactivate old types; anyone entering expenses can add one
   'labour.view':         BOSS,             // labour salary and advances
   'labour.manage':       BOSS,
   'labour.cancel':       BOSS,

@@ -136,6 +136,8 @@ export const paymentSchema = z.object({
 }).refine((p) => p.payment_mode !== 'Cheque' || p.cheque_no, { message: 'Enter the cheque number', path: ['cheque_no'] });
 
 const labelList = z.array(text(80).min(1)).max(50);
+export const expenseTypeSchema = z.object({ name: text(80).min(2, 'Enter the type name'), is_active: z.boolean().optional() });
+
 export const expenseSchema = z.object({
   expense_date: date,
   expense_type: text(80).min(1, 'Choose the expense type'),
@@ -189,5 +191,4 @@ export const settingsSchema = z.object({
   payment_accounts: labelList,
   departments: labelList.min(1, 'Keep at least one department'),
   locations: labelList,
-  expense_types: labelList.min(1, 'Keep at least one expense type'),
 });

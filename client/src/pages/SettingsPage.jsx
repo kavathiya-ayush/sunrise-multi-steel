@@ -45,7 +45,7 @@ export function SettingsPage() {
   useEffect(() => { if (settings) reset(settings); }, [settings, reset]);
 
   if (!settings) return <Spinner />;
-  const lists = watch(['payment_modes', 'payment_accounts', 'departments', 'locations', 'expense_types']);
+  const lists = watch(['payment_modes', 'payment_accounts', 'departments', 'locations']);
 
   const submit = handleSubmit(async (v) => {
     if (v.allow_negative_stock && !settings.allow_negative_stock) {
@@ -79,7 +79,6 @@ export function SettingsPage() {
             <LabelList label="Bank and cash accounts" value={lists[1] || []} onChange={setList('payment_accounts')} disabled={!editable} />
             <LabelList label="Departments for stock issue" value={lists[2] || []} onChange={setList('departments')} disabled={!editable} />
             <LabelList label="Store locations" value={lists[3] || []} onChange={setList('locations')} disabled={!editable} hint="Leave empty if you have one store. Adding any shows a location field on stock forms" />
-            <LabelList label="Expense types" value={lists[4] || []} onChange={setList('expense_types')} disabled={!editable} hint="Shown on the expense form. Other expense is always offered as well, with a note" />
             <label className="flex items-start gap-2 text-sm">
               <input type="checkbox" className="mt-0.5 size-4 accent-[#f39200]" {...register('allow_negative_stock')} />
               <span>Allow negative stock<span className="block text-[13px] text-ink-3">Off by default. When off, an outward entry larger than the stock is refused</span></span>

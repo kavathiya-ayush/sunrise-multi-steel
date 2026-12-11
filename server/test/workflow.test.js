@@ -12,6 +12,9 @@ dotenv.config({ path: fileURLToPath(new URL('../../.env', import.meta.url)), qui
 process.env.DB_NAME = 'steel_plant_test';
 process.env.DB_USER = process.env.DB_ROOT_USER || 'root';
 process.env.DB_PASSWORD = process.env.DB_ROOT_PASSWORD || '';
+// Uploaded bill files go to a throwaway folder, never the real uploads folder.
+const uploadDir = (await import('node:path')).join((await import('node:os')).tmpdir(), `spm-test-uploads-${process.pid}`);
+process.env.UPLOAD_DIR = uploadDir;
 
 let server, base, pool;
 const tokens = {};
@@ -56,6 +59,7 @@ before(async () => {
 after(async () => {
   server?.close();
   await pool?.end();
+  await (await import('node:fs/promises')).rm(uploadDir, { recursive: true, force: true });
 });
 
 test('login rejects a wrong password and missing tokens', async () => {
@@ -358,4 +362,51 @@ test('labour salary: daily and monthly pay, advances cut once, one salary per mo
   const list = await ok('GET', '/labour/payments?all=1', null, 'manager');
   assert.equal(list.total, 4);
   assert.equal(list.totals.amount, (18000 + Number(part.amount)).toFixed(2));
+});
+
+test('expense types: anyone entering expenses adds one, only a manager deactivates, then it is refused', async () => {
+  const day = (await ok('GET', '/dashboard')).today;
+  const added = await ok('POST', '/expense-types', { name: 'Security' }, 'store');
+  assert.equal((await api('POST', '/expense-types', { name: 'security' }, 'store')).status, 409);
+  assert.equal((await api('POST', '/expense-types', { name: 'Other expense' }, 'store')).status, 400);
+  const e = { expense_date: day, expense_type: 'Security', amount: '8000', payment_mode: 'Cash' };
+  await ok('POST', '/expenses', e, 'store');
+  assert.equal((await api('PUT', `/expense-types/${added.id}`, { name: 'Security', is_active: false }, 'store')).status, 403);
+  await ok('PUT', `/expense-types/${added.id}`, { name: 'Security', is_active: false }, 'manager');
+  assert.equal((await api('POST', '/expenses', e, 'store')).status, 400);
+  const types = await ok('GET', '/expense-types', null, 'store');
+  assert.equal(types.find((t) => t.name === 'Security').expense_count, 1);
+  // Adding the same name again brings the old type back instead of a duplicate
+  assert.equal((await ok('POST', '/expense-types', { name: 'SECURITY' }, 'store')).id, added.id);
+});
+
+test('bill files: photo or PDF checked by content, served back, only a manager removes', async () => {
+  const [p] = (await ok('GET', '/purchases?all=1')).rows;
+  const send = (body, type, who = 'store', name = 'bill photo.jpg') => fetch(`${base}/purchases/${p.id}/files`, {
+    method: 'POST', body, headers: { 'Content-Type': type, 'X-File-Name': encodeURIComponent(name), Authorization: `Bearer ${tokens[who]}` },
+  });
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200, 7)]);
+  const r = await send(jpeg, 'image/jpeg');
+  assert.equal(r.status, 201);
+  const saved = await r.json();
+  assert.equal(saved.file_name, 'bill photo.jpg');
+
+  // A text file renamed to .pdf, and an unknown content type, are refused
+  assert.equal((await send(Buffer.from('hello, not a pdf'), 'application/pdf', 'store', 'x.pdf')).status, 400);
+  assert.equal((await send(Buffer.from('<svg/>'), 'image/svg+xml')).status, 400);
+  assert.equal((await send(Buffer.alloc(11 * 1024 * 1024), 'image/jpeg')).status, 413);
+  const pdf = await send(Buffer.from('%PDF-1.4 test'), 'application/pdf', 'store', '../../etc/passwd.pdf');
+  assert.equal((await pdf.json()).file_name.includes('/'), false);
+
+  const list = await ok('GET', `/purchases/${p.id}/files`, null, 'store');
+  assert.equal(list.length, 2);
+  const got = await fetch(`${base}/purchases/${p.id}/files/${saved.id}`, { headers: { Authorization: `Bearer ${tokens.store}` } });
+  assert.equal(got.headers.get('content-type'), 'image/jpeg');
+  assert.ok(Buffer.from(await got.arrayBuffer()).equals(jpeg));
+  assert.equal((await fetch(`${base}/purchases/${p.id}/files/${saved.id}`)).status, 401);
+  assert.equal((await api('GET', `/purchases/${p.id + 999}/files/${saved.id}`, null, 'store')).status, 404);
+
+  assert.equal((await api('DELETE', `/purchases/${p.id}/files/${saved.id}`, null, 'store')).status, 403);
+  await ok('DELETE', `/purchases/${p.id}/files/${saved.id}`, null, 'manager');
+  assert.equal((await ok('GET', `/purchases/${p.id}/files`, null, 'store')).length, 1);
 });

@@ -8,12 +8,13 @@ import { DataTable } from '../../components/DataTable';
 import { DateRange, MaterialFilter, SelectFilter, SupplierFilter } from '../../components/filters';
 import { Card, EmptyState, PageHeader, Spinner, cx } from '../../components/ui';
 import { date, monthStart, today } from '../../utils/format';
-import { expenseTypes } from '../expenses/ExpensesPage';
+import { expenseTypeNames, useExpenseTypes } from '../expenses/ExpensesPage';
 
 const GROUP_TITLE = { stock: 'Stock reports', purchase: 'Purchase reports', payment: 'Payment reports', expense: 'Expense reports' };
 
 function ReportTable({ report, categories }) {
   const settings = useSettings();
+  const [expenseTypes] = useExpenseTypes();
   const needsMaterial = report.key === 'stock-ledger';
   const [query, setQ] = useState(report.filters.includes('dates') ? { from: monthStart(), to: today() } : {});
   const list = useList(`/reports/${report.key}`, query, { skip: needsMaterial && !query.material_id });
@@ -26,7 +27,7 @@ function ReportTable({ report, categories }) {
     {f.includes('category') && <SelectFilter label="Category" all="All categories" value={list.query.category_id} onChange={(v) => setQuery({ category_id: v })} options={categories.map((c) => ({ value: c.id, label: c.name }))} />}
     {f.includes('material') && <MaterialFilter query={list.query} setQuery={setQuery} />}
     {f.includes('supplier') && <SupplierFilter query={list.query} setQuery={setQuery} />}
-    {f.includes('expense_type') && <SelectFilter label="Spent on" value={list.query.expense_type} onChange={(v) => setQuery({ expense_type: v })} options={expenseTypes(settings)} />}
+    {f.includes('expense_type') && <SelectFilter label="Spent on" value={list.query.expense_type} onChange={(v) => setQuery({ expense_type: v })} options={expenseTypeNames(expenseTypes, { all: true })} />}
     {f.includes('mode') && <SelectFilter label="Payment mode" value={list.query.payment_mode} onChange={(v) => setQuery({ payment_mode: v })} options={settings?.payment_modes || []} />}
     {f.includes('stock_status') && <SelectFilter label="Stock status" value={list.query.stock_status} onChange={(v) => setQuery({ stock_status: v })} options={['In stock', 'Low stock', 'Out of stock']} />}
   </>);

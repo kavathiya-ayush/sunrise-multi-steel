@@ -117,6 +117,8 @@ The tests use a separate database, `steel_plant_test`, which they recreate on ev
 - Dashboard totals equal report totals, and every one of the 26 reports runs.
 - Labour salary: daily and monthly pay worked out exactly, advances cut once, one salary per person per month, workers kept out.
 - Expenses: duplicates and unlisted types refused, "Other expense" needs a note, only a Manager or Admin cancels, cancelled expenses never count.
+- Expense types: a worker adds a new type and uses it at once; only a Manager or Admin deactivates one, after which it is refused.
+- Bill files: photos and PDFs are checked by their content (a renamed text file is refused), the 10 MB limit holds, only logged-in users can open them, and only a Manager or Admin removes them.
 - A purchase can't be cancelled while payments are applied or after its stock has been issued.
 
 ---
@@ -131,7 +133,7 @@ The menu has eight entries. Related pages sit as tabs at the top of each one.
 | Stock | Current stock · Stock in and out · Adjustments · Stock ledger · Materials |
 | Purchases | Purchase bills · Suppliers |
 | Payments | Supplier dues · Pay supplier · Payment history |
-| Expenses | One list with an **Add expense** button |
+| Expenses | One list with **Add expense** and **Expense types** buttons |
 | Labour salary | Salary and advances · Labourers (Admin and Manager only) |
 | Reports | Stock reports · Purchase reports · Payment reports · Expense reports |
 | Settings | Company settings · Users |
@@ -172,7 +174,8 @@ Each role sees only the entries and tabs it may use. Every table has one **Downl
 
 **Expenses:**
 
-- An expense is money spent on running the plant that never becomes stock: electricity, furnace and refractory consumption, CCM consumption, maintenance and repair, gas and fuel, water, laboratory. The admin edits this list in **Settings → Company settings**. **Other expense** is always offered too, and then needs a note saying what it was.
+- An expense is money spent on running the plant that never becomes stock: electricity, furnace and refractory consumption, CCM consumption, maintenance and repair, gas and fuel, water, laboratory.
+- Anyone who enters expenses can add a new type, like a new category or material in Stock: use **Add a new type** under "Spent on" in the form, or the **Expense types** button. A Manager or Admin deactivates a type that is no longer needed; past expenses keep it. **Other expense** is always offered too, and then needs a note saying what it was.
 - Stock materials are never expenses. They come in once with Goods received. Material taken from the store for the furnace, CCM or laboratory is already counted as stock out, so use those expense types only for things bought and used straight away. Freight on a supplier's bill goes in that bill's other charges.
 - Wrong expenses are cancelled with a reason, never deleted, and stop counting in every total.
 - There is no profit figure: sales are not recorded in this software.
@@ -185,6 +188,15 @@ Each role sees only the entries and tabs it may use. Every table has one **Downl
 - Pending advance is always worked out from the entries, never typed in. Each person can be paid only one salary per month; to correct it, cancel it and pay again.
 - An advance that has already been cut from a salary can't be cancelled until that salary is cancelled.
 - Changing someone's rate affects only salaries paid after the change.
+
+**Bill photos and PDFs:**
+
+- On **Goods received**, attach the supplier's bill with **Upload from computer** (photo or PDF) or **Take photo** (live camera). More can be added later on the purchase page.
+- Every photo opens in **Check the photo** before it is kept. **Clear text** (the default) brightens and sharpens the letters; **Black & white scan** removes shadows and uneven light; **Original** keeps it as taken. Turn buttons fix sideways photos. A blurred photo gets a warning to retake it, because no filter can bring back text the camera did not catch.
+- The cleanup runs in the browser, so only the finished picture (usually under 1 MB) is uploaded.
+- The live camera needs a secure page: `localhost`, or `https://` on the network. On a phone opening the app over plain `http://`, **Take photo** opens the phone's own camera instead, and the photo still goes through Check the photo.
+- Files are kept in `server/uploads` (or `UPLOAD_DIR`) under random names, and are not in git. **Back up this folder together with the database.**
+- Up to 10 files of 10 MB each per purchase. Only a Manager or Admin removes a file; the purchase itself never changes.
 
 **Double submission:**
 
@@ -216,6 +228,7 @@ server/                 Express API
   src/validators/       Zod schemas for every request body
   src/config/           env, DB pool, permissions
   src/scripts/          db:init, db:demo, db:migrate, user:add
+  uploads/              bill photos and PDFs (not in git; back it up)
   test/                 decimal and end-to-end workflow tests
 database/schema.sql     tables, keys, constraints, indexes
 database/seed.sql       the plant's stock items (codes, names, categories)

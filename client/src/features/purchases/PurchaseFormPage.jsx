@@ -13,6 +13,7 @@ import { Button, Card, Field, Input, PageHeader, Select, cx } from '../../compon
 import { decimalStr, newRequestId, showServerError } from '../../utils/forms';
 import { money, qty, today } from '../../utils/format';
 import { unitsFor } from '../stock/MovementPages';
+import { PendingBillFiles, uploadBillFile } from '../../components/BillFiles';
 
 const pct = (label) => decimalStr(2, label).refine((v) => Number(v) <= 100, `${label} cannot be more than 100`);
 const schema = z.object({
@@ -64,6 +65,7 @@ export function PurchaseFormPage() {
   const { materials, suppliers, reloadMaterials } = useOptions();
   const [requestId] = useState(newRequestId);
   const [more, setMore] = useState(false);
+  const [billFiles, setBillFiles] = useState([]);
   const form = useForm({
     resolver: zodResolver(schema),
     defaultValues: { purchase_date: today(), supplier_id: params.get('supplier') || '', supplier_invoice_no: '', other_charges: '0', notes: '', items: [blankItem] },
@@ -98,8 +100,13 @@ export function PurchaseFormPage() {
         ...v, supplier_id: Number(v.supplier_id), request_id: requestId,
         items: v.items.map((it) => ({ ...it, material_id: Number(it.material_id) })),
       });
-      toast(res.duplicate ? 'This bill was already saved' : `${res.purchase_no} saved. Stock added and bill recorded`);
       reloadMaterials();
+      if (res.duplicate) { toast('This bill was already saved'); navigate(`/purchases/${res.id}`); return; }
+      // The purchase is saved; now attach the bill files. A failed upload never undoes the purchase.
+      let failed = 0;
+      for (const f of billFiles) await uploadBillFile(res.id, f).catch(() => { failed += 1; });
+      toast(failed ? `${res.purchase_no} saved, but ${failed} file${failed > 1 ? 's' : ''} did not upload. Add ${failed > 1 ? 'them' : 'it'} again on this page`
+        : `${res.purchase_no} saved. Stock added and bill recorded`, failed ? 'bad' : undefined);
       navigate(`/purchases/${res.id}`);
     } catch (e) { showServerError(e, form, toast); }
   });
@@ -160,6 +167,11 @@ export function PurchaseFormPage() {
         <div className="border-t border-line px-5 py-3">
           <Button size="sm" icon={Plus} onClick={() => append(blankItem)}>Add another material</Button>
         </div>
+      </Card>
+
+      <Card className="mt-4" title="Bill photo or PDF">
+        <PendingBillFiles files={billFiles} setFiles={setBillFiles} />
+        <p className="mt-3 text-[13px] text-ink-3">Optional. Upload the supplier&apos;s bill from the computer, or take a photo of it. Photos are cleaned up so the text is easy to read.</p>
       </Card>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-[1fr_380px]">

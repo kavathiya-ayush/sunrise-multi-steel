@@ -6,7 +6,7 @@ CREATE DATABASE IF NOT EXISTS steel_plant CHARACTER SET utf8mb4 COLLATE utf8mb4_
 USE steel_plant;
 
 SET FOREIGN_KEY_CHECKS = 0;
-DROP TABLE IF EXISTS audit_logs, labour_payments, labourers, expenses, payment_allocations, payments, supplier_opening_balances,
+DROP TABLE IF EXISTS audit_logs, purchase_files, labour_payments, labourers, expenses, expense_types, payment_allocations, payments, supplier_opening_balances,
   stock_adjustments, stock_transactions, purchase_items, purchases, suppliers, materials,
   material_categories, doc_sequences, company_settings, users;
 SET FOREIGN_KEY_CHECKS = 1;
@@ -35,7 +35,6 @@ CREATE TABLE company_settings (
   payment_accounts     TEXT NOT NULL,   -- JSON array of bank/cash account labels
   departments          TEXT NOT NULL,   -- JSON array of issue-to labels
   locations            TEXT NOT NULL,   -- JSON array; empty array = locations off
-  expense_types        TEXT NOT NULL,   -- JSON array; "Other expense" is always allowed as well
   updated_at           DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   CHECK (id = 1)
 );
@@ -269,6 +268,31 @@ CREATE TABLE payment_allocations (
   INDEX idx_alloc_purchase (purchase_id)
 );
 
+-- Photos or PDFs of a supplier's bill. The file itself is kept on the server disk (UPLOAD_DIR);
+-- this table records which purchase it belongs to.
+CREATE TABLE purchase_files (
+  id           INT AUTO_INCREMENT PRIMARY KEY,
+  purchase_id  INT NOT NULL,
+  file_name    VARCHAR(150) NOT NULL,       -- name shown to people
+  stored_name  VARCHAR(80)  NOT NULL UNIQUE, -- random name on disk
+  mime_type    VARCHAR(40)  NOT NULL,
+  size_bytes   INT NOT NULL,
+  uploaded_by  INT NOT NULL,
+  uploaded_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (purchase_id) REFERENCES purchases(id),
+  FOREIGN KEY (uploaded_by) REFERENCES users(id),
+  INDEX idx_purchase_files (purchase_id)
+);
+
+-- What money is spent on. Anyone who enters expenses may add a type; Admin or Manager deactivate old ones.
+-- "Other expense" is always allowed as well and needs a note.
+CREATE TABLE expense_types (
+  id          INT AUTO_INCREMENT PRIMARY KEY,
+  name        VARCHAR(80) NOT NULL UNIQUE,
+  is_active   TINYINT(1) NOT NULL DEFAULT 1,
+  created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 -- Plant running costs that never become stock: electricity, fuel, repairs... Stock materials are
 -- never expenses: they come in through Goods received, so nothing is counted twice.
 CREATE TABLE expenses (
@@ -355,13 +379,16 @@ CREATE TABLE audit_logs (
 );
 
 -- Required base data: settings row and default categories.
-INSERT INTO company_settings (id, company_name, payment_modes, payment_accounts, departments, locations, expense_types)
+INSERT INTO company_settings (id, company_name, payment_modes, payment_accounts, departments, locations)
 VALUES (1, 'Sunrise Multi Steel Pvt. Ltd.',
   '["Cash","Bank Transfer","UPI","Cheque"]',
   '["Cash in hand","Main bank account"]',
   '["Melting Shop","CCM","Maintenance","Electrical","Laboratory"]',
-  '[]',
-  '["Electricity","Furnace & refractory consumption","CCM consumption","Maintenance & repair","Gas & fuel","Water","Laboratory"]');
+  '[]');
+
+INSERT INTO expense_types (name) VALUES
+  ('Electricity'),('Furnace & refractory consumption'),('CCM consumption'),('Maintenance & repair'),
+  ('Gas & fuel'),('Water'),('Laboratory');
 
 INSERT INTO material_categories (name) VALUES
   ('MS SCRAP RAW MATERIALS'),('OTHER RAW MATERIALS'),('OTHER SCRAP'),

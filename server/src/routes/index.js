@@ -1,4 +1,5 @@
-import { Router } from 'express';
+import express, { Router } from 'express';
+import { UPLOAD_TYPES, MAX_FILE_BYTES } from '../services/fileService.js';
 import { authenticate, allow } from '../middleware/auth.js';
 import {
   auth, userCtl, materialCtl, stockCtl, supplierCtl, purchaseCtl, paymentCtl, expenseCtl, labourCtl, settingsCtl, dashboardCtl, reportCtl,
@@ -52,12 +53,20 @@ r.get('/purchases', allow('purchases.view'), purchaseCtl.list);
 r.get('/purchases/:id', allow('purchases.view'), purchaseCtl.get);
 r.post('/purchases', allow('purchases.create'), purchaseCtl.create);
 r.post('/purchases/:id/cancel', allow('purchases.cancel'), purchaseCtl.cancel);
+// Bill photos / PDFs: the file is the request body; its name comes in the X-File-Name header.
+r.get('/purchases/:id/files', allow('purchases.view'), purchaseCtl.files);
+r.post('/purchases/:id/files', allow('purchases.create'), express.raw({ type: UPLOAD_TYPES, limit: MAX_FILE_BYTES }), purchaseCtl.addFile);
+r.get('/purchases/:id/files/:fileId', allow('purchases.view'), purchaseCtl.file);
+r.delete('/purchases/:id/files/:fileId', allow('purchases.files.delete'), purchaseCtl.removeFile);
 
 r.get('/payments', allow('payments.view'), paymentCtl.list);
 r.get('/payments/:id', allow('payments.view'), paymentCtl.get);
 r.post('/payments', allow('payments.create'), paymentCtl.create);
 r.post('/payments/:id/cancel', allow('payments.cancel'), paymentCtl.cancel);
 
+r.get('/expense-types', allow('expenses.view'), expenseCtl.types);
+r.post('/expense-types', allow('expenses.create'), expenseCtl.addType);
+r.put('/expense-types/:id', allow('expense_types.manage'), expenseCtl.setTypeActive);
 r.get('/expenses', allow('expenses.view'), expenseCtl.list);
 r.post('/expenses', allow('expenses.create'), expenseCtl.create);
 r.post('/expenses/:id/cancel', allow('expenses.cancel'), expenseCtl.cancel);

@@ -7,6 +7,41 @@ import { getSettings } from './settingsService.js';
 /** Always allowed besides the types listed in settings; needs a note saying what it was. */
 export const OTHER_EXPENSE = 'Other expense';
 
+// ---------- Expense types ----------
+export function listExpenseTypes() {
+  return query(`
+    SELECT t.id, t.name, t.is_active,
+           (SELECT COUNT(*) FROM expenses e WHERE e.expense_type = t.name AND e.status = 'ACTIVE') AS expense_count
+    FROM expense_types t ORDER BY t.is_active DESC, t.id`);
+}
+
+export async function createExpenseType(d, user) {
+  if (d.name.toLowerCase() === OTHER_EXPENSE.toLowerCase()) throw new HttpError(400, 'Other expense is always there already');
+  return withTransaction(async (conn) => {
+    const [[same]] = await conn.query('SELECT id, name, is_active FROM expense_types WHERE LOWER(name) = LOWER(?)', [d.name]);
+    if (same?.is_active) throw new HttpError(409, `${same.name} is already in the list`);
+    if (same) { // a deactivated type with this name comes back instead of a near-duplicate
+      await conn.query('UPDATE expense_types SET is_active = 1 WHERE id = ?', [same.id]);
+      await audit(conn, user.id, 'UPDATED', 'expense_type', same.id, { name: same.name, is_active: true });
+      return { id: same.id, name: same.name };
+    }
+    const [r] = await conn.query('INSERT INTO expense_types (name) VALUES (?)', [d.name]);
+    await audit(conn, user.id, 'CREATED', 'expense_type', r.insertId, { name: d.name });
+    return { id: r.insertId, name: d.name };
+  });
+}
+
+/** Only turns a type on or off: past expenses keep the name they were saved with. */
+export async function setExpenseTypeActive(id, isActive, user) {
+  return withTransaction(async (conn) => {
+    const [r] = await conn.query('UPDATE expense_types SET is_active = ? WHERE id = ?', [isActive ? 1 : 0, id]);
+    if (!r.affectedRows) throw notFound('Expense type');
+    await audit(conn, user.id, 'UPDATED', 'expense_type', id, { is_active: isActive });
+    return { id };
+  });
+}
+
+// ---------- Expenses ----------
 export async function createExpense(d, user) {
   assertNotFuture(d.expense_date);
   if (d.request_id) {
@@ -14,8 +49,9 @@ export async function createExpense(d, user) {
     if (dup) return { ...dup, duplicate: true };
   }
   const settings = await getSettings();
-  if (d.expense_type !== OTHER_EXPENSE && !settings.expense_types.includes(d.expense_type)) {
-    throw new HttpError(400, 'Choose an expense type from the list');
+  if (d.expense_type !== OTHER_EXPENSE) {
+    const [t] = await query('SELECT id FROM expense_types WHERE name = ? AND is_active = 1', [d.expense_type]);
+    if (!t) throw new HttpError(400, 'Choose an expense type from the list');
   }
   if (d.expense_type === OTHER_EXPENSE && !d.notes) {
     throw new HttpError(400, 'Write what this expense was for');

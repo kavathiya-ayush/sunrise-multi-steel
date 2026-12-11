@@ -6,6 +6,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { useOptions } from '../../hooks/useSettings';
 import { useFeedback } from '../../components/feedback';
 import { DocumentSheet } from '../../components/DocumentSheet';
+import { SavedBillFiles } from '../../components/BillFiles';
 import { Button, DocNo, EmptyState, Spinner, StatusBadge } from '../../components/ui';
 import { money, qty, date, dateTime, plain } from '../../utils/format';
 
@@ -114,6 +115,11 @@ export function PurchaseDetailPage() {
           </div>
         )}
       </DocumentSheet>
+
+      <section className="mx-auto mt-4 max-w-4xl rounded-xl border border-line bg-card p-6 no-print">
+        <h2 className="mb-4 font-medium">Bill photo or PDF</h2>
+        <SavedBillFiles purchaseId={p.id} canAdd={can('purchases.create')} canRemove={can('purchases.files.delete')} />
+      </section>
     </>
   );
 }

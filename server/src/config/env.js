@@ -21,4 +21,6 @@ export const env = {
   jwtSecret: process.env.JWT_SECRET,
   jwtExpires: process.env.JWT_EXPIRES || '10h',
   corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:5173',
+  // Bill photos and PDFs. Back this folder up together with the database.
+  uploadDir: process.env.UPLOAD_DIR || fileURLToPath(new URL('../../uploads', import.meta.url)),
 };

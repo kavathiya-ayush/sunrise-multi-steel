@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router';
-import { Plus } from 'lucide-react';
+import { Plus, Paperclip } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { useList } from '../../hooks/useList';
 import { DataTable } from '../../components/DataTable';
@@ -15,7 +15,8 @@ export function PurchasesPage() {
     { key: 'purchase_date', label: 'Date', type: 'date',
       render: (p) => <><span className="whitespace-nowrap">{date(p.purchase_date)}</span><span className="block font-mono text-[11px] text-ink-3">{p.purchase_no}</span></> },
     { key: 'supplier_name', label: 'Supplier' },
-    { key: 'supplier_invoice_no', label: 'Bill no', sortable: false },
+    { key: 'supplier_invoice_no', label: 'Bill no', sortable: false,
+      render: (p) => <span className="inline-flex items-center gap-1.5">{p.supplier_invoice_no}{p.file_count > 0 && <Paperclip size={14} className="text-ink-3" aria-label={`${p.file_count} bill file(s) attached`} />}</span> },
     { key: 'grand_total', label: 'Bill total', type: 'money' },
     { key: 'amount_paid', label: 'Paid', type: 'money', sortable: false },
     { key: 'balance', label: 'Still to pay', type: 'money' },

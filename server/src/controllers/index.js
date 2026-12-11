@@ -8,6 +8,7 @@ import * as purchases from '../services/purchaseService.js';
 import * as payments from '../services/paymentService.js';
 import * as expenses from '../services/expenseService.js';
 import * as labour from '../services/labourService.js';
+import * as files from '../services/fileService.js';
 import * as settings from '../services/settingsService.js';
 import { dashboard as dashboardData } from '../services/dashboardService.js';
 import * as reports from '../services/reportService.js';
@@ -75,6 +76,20 @@ export const purchaseCtl = {
   get: async (req, res) => res.json(await purchases.getPurchase(id(req))),
   create: async (req, res) => res.status(201).json(await purchases.createPurchase(V.purchaseSchema.parse(req.body), req.user)),
   cancel: async (req, res) => res.json(await purchases.cancelPurchase(id(req), reason(req), req.user)),
+  files: async (req, res) => res.json(await files.listFiles(id(req))),
+  addFile: async (req, res) => {
+    let name = 'bill';
+    try { name = decodeURIComponent(req.get('X-File-Name') || 'bill'); } catch { /* keep the default name */ }
+    res.status(201).json(await files.addFile(id(req), req.body, name, req.user));
+  },
+  file: async (req, res) => {
+    const f = await files.filePath(id(req), Number(req.params.fileId));
+    res.type(f.mime_type);
+    res.set('Content-Disposition', `inline; filename="${f.file_name.replace(/"/g, '')}"`);
+    res.set('Cache-Control', 'private, max-age=3600');
+    res.sendFile(f.fullPath, (err) => { if (err && !res.headersSent) res.status(404).json({ message: 'This file is missing on the server' }); });
+  },
+  removeFile: async (req, res) => res.json(await files.removeFile(id(req), Number(req.params.fileId), req.user)),
 };
 
 export const paymentCtl = {
@@ -85,6 +100,9 @@ export const paymentCtl = {
 };
 
 export const expenseCtl = {
+  types: async (_req, res) => res.json(await expenses.listExpenseTypes()),
+  addType: async (req, res) => res.status(201).json(await expenses.createExpenseType(V.expenseTypeSchema.parse(req.body), req.user)),
+  setTypeActive: async (req, res) => res.json(await expenses.setExpenseTypeActive(id(req), Boolean(V.expenseTypeSchema.partial().parse(req.body).is_active), req.user)),
   list: async (req, res) => res.json(await expenses.listExpenses(req.query)),
   create: async (req, res) => res.status(201).json(await expenses.createExpense(V.expenseSchema.parse(req.body), req.user)),
   cancel: async (req, res) => res.json(await expenses.cancelExpense(id(req), reason(req), req.user)),

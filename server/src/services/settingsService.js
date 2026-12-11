@@ -1,6 +1,6 @@
 import { withTransaction, query, audit } from '../config/db.js';
 
-const LISTS = ['payment_modes', 'payment_accounts', 'departments', 'locations', 'expense_types'];
+const LISTS = ['payment_modes', 'payment_accounts', 'departments', 'locations'];
 
 export async function getSettings() {
   const [s] = await query('SELECT * FROM company_settings WHERE id = 1');

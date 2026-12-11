@@ -6,3 +6,6 @@ dist/
 # Not part of the software: photos of paper reports and a Claude skill file
 images/
 find-skills/
+
+# Bill photos and PDFs uploaded in the app (business data, kept on the server)
+server/uploads/

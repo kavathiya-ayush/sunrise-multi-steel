@@ -106,6 +106,7 @@ export function listPurchases(q) {
     SELECT p.id, p.purchase_no, p.purchase_date, p.supplier_id, s.name AS supplier_name, p.supplier_invoice_no,
            p.grand_total, p.amount_paid, p.grand_total - p.amount_paid AS balance, p.status,
            (SELECT COUNT(*) FROM purchase_items i WHERE i.purchase_id = p.id) AS item_count,
+           (SELECT COUNT(*) FROM purchase_files pf WHERE pf.purchase_id = p.id) AS file_count,
            u.name AS created_by_name, p.created_at
     FROM purchases p JOIN suppliers s ON s.id = p.supplier_id JOIN users u ON u.id = p.created_by
     WHERE 1 = 1 ${f.sql}`, f.params, q, {

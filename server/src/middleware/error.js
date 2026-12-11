@@ -27,6 +27,7 @@ export function errorHandler(err, _req, res, _next) {
   if (err.code === 'ER_ROW_IS_REFERENCED_2') {
     return res.status(409).json({ message: 'This record is used by other entries and cannot be removed' });
   }
+  if (err.type === 'entity.too.large') return res.status(413).json({ message: 'The file is too big. The limit is 10 MB' });
   if (err.type === 'entity.parse.failed') return res.status(400).json({ message: 'Invalid request body' });
   console.error(err);
   res.status(500).json({ message: 'Something went wrong on the server. Please try again' });
