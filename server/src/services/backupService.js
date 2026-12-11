@@ -106,7 +106,7 @@ export async function verifyDump(file) {
   }
 }
 
-/** Copy bill files that the backup does not have yet. Files are never edited, so name + size is enough. */
+/** Copy files the backup does not have yet, or that changed since (bill files never change; certificates are renewed). */
 export async function mirrorFiles(from, to) {
   let names;
   try { names = await readdir(from); } catch { return { copied: 0, total: 0 }; }
@@ -117,7 +117,7 @@ export async function mirrorFiles(from, to) {
     const s = await stat(src);
     if (!s.isFile()) continue;
     const d = await stat(dst).catch(() => null);
-    if (!d || d.size !== s.size) { await copyFile(src, dst); copied++; }
+    if (!d || d.size !== s.size || s.mtimeMs > d.mtimeMs + 1000) { await copyFile(src, dst); copied++; }
   }
   return { copied, total: names.length };
 }

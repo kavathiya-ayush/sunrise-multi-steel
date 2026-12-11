@@ -11,6 +11,9 @@ if (process.env.JWT_SECRET.length < 32) throw new Error('JWT_SECRET must be at l
 
 export const env = {
   port: Number(process.env.PORT || 5000),
+  // npm start: the app over https for PCs and phones, and the phone setup page over http.
+  httpsPort: Number(process.env.HTTPS_PORT || 5443),
+  httpPort: Number(process.env.HTTP_PORT || 5080),
   db: {
     host: process.env.DB_HOST,
     port: Number(process.env.DB_PORT || 3306),

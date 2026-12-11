@@ -12,6 +12,7 @@ const FIXES = [
   { key: 'original', label: 'Original', hint: 'As taken' },
 ];
 const sizeText = (b) => (b > 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
+const onPhone = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
 const canUseLiveCamera = () => Boolean(window.isSecureContext && navigator.mediaDevices?.getUserMedia);
 
 // ---------- Live camera ----------
@@ -30,8 +31,8 @@ function CameraModal({ onCapture, onClose, onNoCamera }) {
         return video.current.play().then(() => setReady(true));
       })
       .catch((e) => setError(e.name === 'NotAllowedError'
-        ? 'Camera permission was refused. Allow the camera for this site in the browser, or use Upload from computer.'
-        : 'No camera was found on this device. Use Upload from computer instead.'));
+        ? 'Camera permission was refused. Allow the camera for this site in the browser, or choose a saved file instead.'
+        : 'No camera was found on this device. Choose a saved file instead.'));
     return () => { stop = true; stream?.getTracks().forEach((t) => t.stop()); };
   }, []);
 
@@ -173,8 +174,14 @@ export function AddBillButtons({ onAdd, disabled }) {
   return (
     <>
       <div className="flex flex-wrap gap-2">
-        <Button icon={Upload} disabled={disabled} onClick={() => fileInput.current.click()}>Upload from computer</Button>
-        <Button icon={Camera} disabled={disabled} onClick={openCamera}>Take photo</Button>
+        {/* A phone has the camera at hand, so it goes first there */}
+        {onPhone ? <>
+          <Button icon={Camera} disabled={disabled} onClick={openCamera}>Take photo</Button>
+          <Button icon={Upload} disabled={disabled} onClick={() => fileInput.current.click()}>Choose from phone</Button>
+        </> : <>
+          <Button icon={Upload} disabled={disabled} onClick={() => fileInput.current.click()}>Upload from computer</Button>
+          <Button icon={Camera} disabled={disabled} onClick={openCamera}>Take photo</Button>
+        </>}
       </div>
       <input ref={fileInput} type="file" hidden multiple accept="image/jpeg,image/png,image/webp,application/pdf"
         onChange={(e) => { take([...e.target.files]); e.target.value = ''; }} />

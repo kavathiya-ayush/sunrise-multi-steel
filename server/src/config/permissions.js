@@ -21,7 +21,8 @@ export const PERMISSIONS = {
   'purchases.view':      ALL,
   'purchases.create':    ALL,                 // goods received
   'purchases.cancel':    ['ADMIN'],
-  'purchases.files.delete': BOSS,          // remove a wrong bill photo; anyone entering purchases can add one
+  'purchases.files.delete': BOSS,
+  'phones.setup':        BOSS,          // the QR code for setting up a worker's phone          // remove a wrong bill photo; anyone entering purchases can add one
   'payments.view':       BOSS,
   'payments.create':     BOSS,
   'payments.cancel':     ['ADMIN'],

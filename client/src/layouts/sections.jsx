@@ -40,6 +40,7 @@ export const SECTIONS = [
   { key: 'settings', label: 'Settings', icon: Settings, tabs: [
     { to: '/settings', label: 'Company settings' },
     { to: '/users', label: 'Users', perm: 'users.manage' },
+    { to: '/settings/phones', label: 'Phones', perm: 'phones.setup' },
     { to: '/settings/backups', label: 'Backups', perm: 'settings.manage' },
   ] },
 ];

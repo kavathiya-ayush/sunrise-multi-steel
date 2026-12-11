@@ -1,5 +1,6 @@
 // Thin HTTP layer: validate input with the shared schemas, call a service, send JSON.
 import * as V from '../validators/index.js';
+import { env } from '../config/env.js';
 import * as users from '../services/userService.js';
 import * as materials from '../services/materialService.js';
 import * as stock from '../services/stockService.js';
@@ -118,6 +119,15 @@ export const labourCtl = {
   advance: async (req, res) => res.status(201).json(await labour.giveAdvance(V.advanceSchema.parse(req.body), req.user)),
   salary: async (req, res) => res.status(201).json(await labour.paySalary(V.salarySchema.parse(req.body), req.user)),
   cancel: async (req, res) => res.json(await labour.cancelLabourPayment(id(req), reason(req), req.user)),
+};
+
+export const phoneCtl = {
+  // Addresses a phone uses, and whether the https app is running (npm start) or only the dev API.
+  info: async (req, res) => {
+    const certs = await import('../services/certService.js');
+    const fingerprint = await certs.caFingerprint().catch(() => null);
+    res.json({ ips: certs.lanAddresses(), httpsPort: env.httpsPort, httpPort: env.httpPort, secure: req.secure, fingerprint });
+  },
 };
 
 export const backupCtl = {

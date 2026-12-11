@@ -6,7 +6,15 @@ import routes from './routes/index.js';
 import { errorHandler } from './middleware/error.js';
 
 export const app = express();
-app.use(helmet());
+app.use(helmet({
+  contentSecurityPolicy: {
+    directives: {
+      'img-src': ["'self'", 'data:', 'blob:'], // bill photo previews are blob: URLs
+      'upgrade-insecure-requests': null,
+    },
+  },
+  strictTransportSecurity: false, // the app is reached by IP address on the plant network
+}));
 app.use(cors({ origin: env.corsOrigin }));
 app.use(express.json({ limit: '1mb' }));
 app.get('/api/health', (_req, res) => res.json({ ok: true }));

@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "node src/index.js",
+    "start": "node src/index.js --app",
     "dev": "node --watch src/index.js",
     "db:init": "node src/scripts/initDb.js",
     "db:demo": "node src/scripts/demoData.js",
@@ -13,7 +13,8 @@
     "user:add": "node src/scripts/addUser.js",
     "backup": "node src/scripts/backup.js",
     "db:restore": "node src/scripts/restore.js",
-    "backup:schedule": "node src/scripts/scheduleBackup.js"
+    "backup:schedule": "node src/scripts/scheduleBackup.js",
+    "app:autostart": "node src/scripts/autostart.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
@@ -23,6 +24,7 @@
     "helmet": "^9.0.0",
     "jsonwebtoken": "^9.0.3",
     "mysql2": "^3.26.6",
+    "node-forge": "^1.4.4",
     "zod": "^4.6.7"
   }
 }

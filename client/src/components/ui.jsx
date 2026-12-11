@@ -16,7 +16,7 @@ export function Button({ variant = 'secondary', size = 'md', loading, icon: Icon
   const classes = cx(
     'inline-flex items-center justify-center gap-2 rounded-lg font-medium whitespace-nowrap',
     'active:scale-[0.98] transition-[background-color,color,transform] duration-150 disabled:opacity-50 disabled:pointer-events-none',
-    size === 'sm' ? 'h-8 px-3 text-[13px]' : 'h-10 px-4 text-sm',
+    size === 'sm' ? 'h-8 px-3 text-[13px]' : size === 'lg' ? 'h-12 px-5 text-base' : 'h-10 px-4 text-sm',
     BTN[variant], className,
   );
   const inner = <>{loading ? <Loader2 size={16} className="animate-spin" /> : Icon && <Icon size={16} strokeWidth={1.75} />}{children}</>;
@@ -118,13 +118,14 @@ export function Modal({ open, onClose, title, children, footer, wide }) {
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-[#0b1220]/45 p-4 sm:p-8" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" aria-label={title} className={cx('rise w-full rounded-xl bg-card shadow-[0_12px_32px_rgb(11_18_32/0.18)]', wide ? 'max-w-3xl' : 'max-w-lg')}>
-        <header className="flex h-14 items-center justify-between border-b border-line px-5">
+      {/* Header and buttons stay put; only the fields scroll, so Save is always in reach on a phone. */}
+      <div role="dialog" aria-modal="true" aria-label={title} className={cx('rise flex max-h-[calc(100dvh-2rem)] w-full flex-col rounded-xl bg-card shadow-[0_12px_32px_rgb(11_18_32/0.18)] sm:max-h-[calc(100dvh-4rem)]', wide ? 'max-w-3xl' : 'max-w-lg')}>
+        <header className="flex h-14 shrink-0 items-center justify-between border-b border-line px-5">
           <h2 className="font-medium">{title}</h2>
           <button onClick={onClose} className="rounded-md p-1.5 text-ink-3 hover:bg-raised hover:text-ink" aria-label="Close"><X size={18} /></button>
         </header>
-        <div className="p-5">{children}</div>
-        {footer && <footer className="flex justify-end gap-2 border-t border-line px-5 py-3">{footer}</footer>}
+        <div className="min-h-0 overflow-y-auto p-5">{children}</div>
+        {footer && <footer className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-line px-5 py-3">{footer}</footer>}
       </div>
     </div>
   );
@@ -133,9 +134,9 @@ export function Modal({ open, onClose, title, children, footer, wide }) {
 /** Stat: a label, a figure and an optional note. No decoration. */
 export function Stat({ label, value, note, tone }) {
   return (
-    <div className="rounded-xl border border-line bg-card px-5 py-4">
+    <div className="min-w-0 rounded-xl border border-line bg-card px-4 py-4 sm:px-5">
       <p className="text-[13px] text-ink-2">{label}</p>
-      <p className={cx('num mt-1.5 text-[22px] font-medium leading-tight', tone === 'bad' && 'text-bad', tone === 'good' && 'text-good')}>{value}</p>
+      <p className={cx('num mt-1.5 text-[18px] font-medium leading-tight break-words sm:text-[22px]', tone === 'bad' && 'text-bad', tone === 'good' && 'text-good')}>{value}</p>
       {note && <p className="mt-1 text-[13px] text-ink-3">{note}</p>}
     </div>
   );

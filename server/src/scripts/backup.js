@@ -51,12 +51,17 @@ try {
   result.files_copied = files.copied;
   result.notes.push(`${files.total} bill files (${files.copied} new)`);
 
+  // Phone certificates: without them every phone must be set up again after a reinstall.
+  const { certDir } = await import('../services/certService.js');
+  await mirrorFiles(certDir, path.join(backupConfig.dir, 'certs'));
+
   // 4. USB / second drive.
   const usb = await findUsb();
   if (usb) {
     await mkdir(path.join(usb, 'database'), { recursive: true });
     await copyFile(dump.file, path.join(usb, 'database', path.basename(dump.file)));
     await mirrorFiles(env.uploadDir, path.join(usb, 'uploads'));
+    await mirrorFiles(certDir, path.join(usb, 'certs'));
     await pruneOld(path.join(usb, 'database'));
     result.usb_path = usb;
     result.notes.push(`Copied to the USB drive ${usb.slice(0, 2)}`);

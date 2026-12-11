@@ -92,13 +92,53 @@ npm --prefix client run dev
 
 Then open **http://localhost:5173** and log in. The client sends `/api` requests to the server on port 5000.
 
-**For office use (production build):**
+**For office use (the office computer serves PCs and phones):**
 
-```powershell
-npm --prefix client run build
-```
+1. Build the screens (again after every update):
 
-Serve `client/dist` with any web server that forwards `/api` to the Node server (`npm --prefix server start`). Change every value in `.env` before going live.
+   ```powershell
+   npm --prefix client run build
+   ```
+
+2. Make MySQL and the app start by themselves, hidden, whenever you log in to this computer. Add `-- --start` to start them now as well:
+
+   ```powershell
+   npm --prefix server run app:autostart
+   ```
+
+   This adds "Sunrise Multi Steel MySQL" and "Sunrise Multi Steel app" to Windows Task Scheduler. The app writes its messages to `server/logs/app.log`. To undo: `npm --prefix server run app:autostart -- --remove`.
+
+3. Open **https://localhost:5443** on this computer. Phones use `https://<this computer's Wi-Fi address>:5443` (see below).
+
+To run it by hand instead, use `npm --prefix server start`. Change every value in `.env` before going live.
+
+## Phones
+
+Workers can use their Android phones on the plant Wi-Fi: Goods received with **Take photo**, Stock out, Add expense. Forms stack into one column on a phone, and the Save button stays in reach. Nothing goes over the internet: phones talk straight to the office computer.
+
+**Why there is a certificate.** Phones only allow the camera on secure (`https://`) pages. The app makes its own certificate authority, "Sunrise Multi Steel local CA", the first time it starts in office mode. Each phone trusts it **once**. The app then issues itself a certificate for this computer's current addresses, renews it before it expires, and replaces it within a minute when the Wi-Fi address changes, for example when a laptop moves from the office to the plant. Phones never need to be set up again. The CA's private key stays in `server/certs` on this computer and is not in git. Back up that folder, or every phone has to be set up again after a reinstall.
+
+**Set up a phone (about 2 minutes, once per phone):**
+
+1. On the office computer: **Settings → Phones** (Admin or Manager) shows a QR code.
+2. Connect the phone to the **same Wi-Fi**, then scan the QR code with its camera. It opens `http://<address>:5080/phone`.
+3. Follow the page: **Download certificate**, then in Android Settings search **CA certificate** → Install anyway → pick `sunrise-ca.crt`. Android may ask for a screen lock first.
+4. Tap **Open Sunrise app**, log in, then Chrome **⋮ → Add to Home screen**. A long press on the Sunrise icon offers Goods received, Stock out and Add expense directly.
+
+**Once on the office computer:**
+
+- The Wi-Fi must be a **Private** network in Windows: Settings → Network & internet → Wi-Fi → the network → Private.
+- Allow the app through Windows Firewall. Run this in PowerShell as administrator:
+
+  ```powershell
+  New-NetFirewallRule -DisplayName "Sunrise Multi Steel app" -Direction Inbound -Protocol TCP -LocalPort 5443,5080 -Action Allow -Profile Private
+  ```
+
+- Ask whoever manages the router to give this computer a fixed address ("DHCP reservation"), so the phones' home-screen icon always finds it.
+
+**If a phone shows "Your connection is not private",** the certificate is missing or was installed under "VPN & app user" or "Wi-Fi" instead of "CA certificate". **If the page doesn't open at all,** the phone is on mobile data or another Wi-Fi, or the firewall rule above is missing. When the computer can't be reached, the home-screen app shows "Can't reach the Sunrise computer" with a Try again button.
+
+Ports: `HTTPS_PORT` (5443) and `HTTP_PORT` (5080) in `.env`. The http port only serves the setup page and the certificate, and sends everything else to https.
 
 ## Backups
 
@@ -108,6 +148,8 @@ Every evening at 19:00 the computer makes a copy of the database and all bill ph
 
 - `C:\Sunrise-Backups` on this computer (`BACKUP_DIR`). Database copies from the last 30 days are kept, and the newest 7 are never deleted.
 - The **USB drive named `SUNRISE-BKP`** (`BACKUP_USB_LABEL`), whatever drive letter it gets. C: and D: on this computer are the same physical disk, so **only the USB copy survives a disk failure**. To prepare a drive: plug it in, right-click it in File Explorer → **Rename** → `SUNRISE-BKP`, and leave it plugged in.
+
+The phone certificates (`server/certs`) are copied too, so phones keep working after a reinstall.
 
 **Each copy is checked.** After the copy is made it is loaded into a scratch database (`steel_plant_backup_check`), and every table's rows are compared with the live data. A copy that can't be restored is reported as **Failed**.
 
@@ -269,6 +311,8 @@ server/                 Express API
   src/config/           env, DB pool, permissions
   src/scripts/          db:init, db:demo, db:migrate, user:add, backup, db:restore, backup:schedule
   uploads/              bill photos and PDFs (not in git; back it up)
+  certs/                this computer's HTTPS certificates (not in git; back it up)
+  logs/                 app.log when started at log-on
   test/                 decimal and end-to-end workflow tests
 database/schema.sql     tables, keys, constraints, indexes
 database/seed.sql       the plant's stock items (codes, names, categories)

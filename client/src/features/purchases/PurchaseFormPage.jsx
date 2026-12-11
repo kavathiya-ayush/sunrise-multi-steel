@@ -50,6 +50,9 @@ function calc(items, other) {
 }
 
 const DEFAULT_GST = '18';
+/** Field name shown above each box on a phone (the table header does it on wider screens). */
+const ML = ({ children }) => <span className="mb-1 block text-[12px] text-ink-2 md:hidden">{children}</span>;
+
 const blankItem = { material_id: '', quantity: '', unit: '', rate: '', discount_percent: '0', gst_percent: DEFAULT_GST };
 const plain = (v) => String(Number(v));
 
@@ -112,7 +115,7 @@ export function PurchaseFormPage() {
   });
 
   const err = (i, k) => errors.items?.[i]?.[k]?.message;
-  const cell = 'px-2 py-3';
+  const cell = 'block md:table-cell md:px-2 md:py-3';
 
   return (
     <form onSubmit={submit} noValidate>
@@ -130,34 +133,36 @@ export function PurchaseFormPage() {
       </Card>
 
       <Card title="What arrived" pad={false}>
-        <div className="overflow-x-auto">
-          <table className={cx('w-full text-sm', showMore ? 'min-w-[880px]' : 'min-w-[720px]')}>
-            <thead><tr className="border-b border-line text-left text-[13px] text-ink-2">
+        {/* On a phone each material is a small stacked card; from tablet width up it is a table. */}
+        <div className="md:overflow-x-auto">
+          <table className={cx('block w-full text-sm md:table', showMore ? 'md:min-w-[880px]' : 'md:min-w-[720px]')}>
+            <thead className="hidden md:table-header-group"><tr className="border-b border-line text-left text-[13px] text-ink-2">
               <th className="h-10 pl-5 font-medium">Material</th><th className="w-32 px-2 font-medium">Quantity</th>
               <th className="w-28 px-2 font-medium">Unit</th><th className="w-36 px-2 font-medium">Rate (₹)</th>
               {showMore && <th className="w-24 px-2 font-medium">Discount %</th>}
               <th className="w-24 px-2 font-medium">GST %</th><th className="w-36 px-2 text-right font-medium">Amount</th><th className="w-12 pr-5" />
             </tr></thead>
-            <tbody>
+            <tbody className="block md:table-row-group">
               {fields.map((f, i) => {
                 const m = materials.find((x) => String(x.id) === String(items[i]?.material_id));
                 return (
-                  <tr key={f.id} className="border-b border-line align-top last:border-0">
-                    <td className="py-3 pr-2 pl-5">
+                  <tr key={f.id} className="grid grid-cols-2 gap-x-3 gap-y-2 border-b border-line px-4 py-4 align-top last:border-0 md:table-row md:p-0">
+                    <td className="col-span-2 block md:table-cell md:py-3 md:pr-2 md:pl-5">
+                      <ML>Material {fields.length > 1 && i + 1}</ML>
                       <SearchSelect options={materialOptions(materials)} value={items[i]?.material_id} onChange={(v) => pickMaterial(i, v)} placeholder="Search material" invalid={Boolean(err(i, 'material_id'))} />
                       {err(i, 'material_id') ? <p className="mt-1 text-[12px] text-bad">{err(i, 'material_id')}</p>
                         : m && <p className="mt-1 text-[12px] text-ink-3">In store now: {qty(m.current_stock, m.base_unit)}</p>}
                     </td>
-                    <td className={cell}><Input inputMode="decimal" {...register(`items.${i}.quantity`)} className={err(i, 'quantity') && 'border-bad'} />
+                    <td className={cell}><ML>Quantity</ML><Input inputMode="decimal" {...register(`items.${i}.quantity`)} className={err(i, 'quantity') && 'border-bad'} />
                       {err(i, 'quantity') && <p className="mt-1 text-[12px] text-bad">{err(i, 'quantity')}</p>}</td>
-                    <td className={cell}><Select disabled={!m} {...register(`items.${i}.unit`)}>{(m ? unitsFor(m.base_unit) : ['']).map((u) => <option key={u} value={u}>{u || '—'}</option>)}</Select></td>
-                    <td className={cell}><Input inputMode="decimal" {...register(`items.${i}.rate`)} className={err(i, 'rate') && 'border-bad'} />
+                    <td className={cell}><ML>Unit</ML><Select disabled={!m} {...register(`items.${i}.unit`)}>{(m ? unitsFor(m.base_unit) : ['']).map((u) => <option key={u} value={u}>{u || '—'}</option>)}</Select></td>
+                    <td className={cell}><ML>Rate (₹)</ML><Input inputMode="decimal" {...register(`items.${i}.rate`)} className={err(i, 'rate') && 'border-bad'} />
                       {err(i, 'rate') ? <p className="mt-1 text-[12px] text-bad">{err(i, 'rate')}</p>
                         : m?.last_rate && <p className="mt-1 text-[12px] text-ink-3">Last bill: {money(m.last_rate)}/{m.last_unit}</p>}</td>
-                    {showMore && <td className={cell}><Input inputMode="decimal" {...register(`items.${i}.discount_percent`)} className={err(i, 'discount_percent') && 'border-bad'} /></td>}
-                    <td className={cell}><Input inputMode="decimal" {...register(`items.${i}.gst_percent`)} className={err(i, 'gst_percent') && 'border-bad'} /></td>
-                    <td className="num px-2 pt-5 text-right font-medium">{t.lines[i] != null ? money(D.fmtMoney(t.lines[i])) : '—'}</td>
-                    <td className="pt-3 pr-5"><Button size="sm" variant="ghost" icon={Trash2} disabled={fields.length === 1} onClick={() => remove(i)} aria-label={`Remove line ${i + 1}`} /></td>
+                    {showMore && <td className={cell}><ML>Discount %</ML><Input inputMode="decimal" {...register(`items.${i}.discount_percent`)} className={err(i, 'discount_percent') && 'border-bad'} /></td>}
+                    <td className={cell}><ML>GST %</ML><Input inputMode="decimal" {...register(`items.${i}.gst_percent`)} className={err(i, 'gst_percent') && 'border-bad'} /></td>
+                    <td className="num flex items-center font-medium md:table-cell md:px-2 md:pt-5 md:text-right"><span className="mr-2 font-normal text-ink-2 md:hidden">Amount</span>{t.lines[i] != null ? money(D.fmtMoney(t.lines[i])) : '—'}</td>
+                    <td className="flex justify-end md:table-cell md:pt-3 md:pr-5"><Button size="sm" variant="ghost" icon={Trash2} disabled={fields.length === 1} onClick={() => remove(i)} aria-label={`Remove line ${i + 1}`} /></td>
                   </tr>
                 );
               })}
@@ -199,6 +204,8 @@ export function PurchaseFormPage() {
             <div className="flex justify-between border-t border-line pt-3 text-base font-medium"><dt>Bill total</dt><dd className="num">{money(D.fmtMoney(t.grand))}</dd></div>
           </dl>
           <p className="mt-3 text-[13px] text-ink-3">This amount will be owed to the supplier. Pay it later from Payments.</p>
+          {/* On a phone the top Save button is far away by now */}
+          <Button type="submit" variant="primary" size="lg" loading={isSubmitting} className="mt-4 w-full md:hidden">Save goods received</Button>
         </Card>
       </div>
     </form>
