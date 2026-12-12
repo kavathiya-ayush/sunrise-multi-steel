@@ -24,7 +24,12 @@ api.interceptors.response.use(
       window.location.assign('/login?expired=1');
     }
     const data = err.response?.data;
-    const e = new Error(data?.message || (err.response ? 'Request failed' : 'Cannot reach the server. Check that it is running'));
+    const status = err.response?.status;
+    // No answer, or Cloudflare answering for an office computer that is off or offline.
+    const unreachable = !err.response || (status >= 502 && status <= 530 && typeof data !== 'object');
+    const e = new Error(data?.message || (unreachable
+      ? 'Cannot reach the Sunrise computer. Check your internet and that the office computer is switched on'
+      : 'Request failed'));
     e.fields = data?.fields;
     e.status = err.response?.status;
     return Promise.reject(e);

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, Smartphone, Wifi } from 'lucide-react';
+import { AlertTriangle, Globe, Smartphone, Wifi } from 'lucide-react';
 import QRCode from 'qrcode';
 import { api } from '../services/api';
 import { Card, EmptyState, PageHeader, Spinner } from '../components/ui';
@@ -32,6 +32,24 @@ export function PhonesPage() {
           <AlertTriangle size={16} className="mt-0.5 shrink-0" />
           Phones can connect only while the app runs in office mode (it starts by itself when this computer is switched on, or with npm start). You are on the development version now.
         </p>
+      )}
+
+      {d.publicUrl && (
+        <Card className="mb-4">
+          <div className="grid gap-5 sm:grid-cols-[auto_1fr] sm:items-center">
+            <Qr text={d.publicUrl} />
+            <div className="text-sm">
+              <p className="flex items-center gap-2 font-medium"><Globe size={18} className="text-ink-3" /> From anywhere, with mobile data or any Wi-Fi</p>
+              <p className="display mt-2 text-[22px] break-all">{d.publicUrl}</p>
+              <ol className="mt-3 list-decimal space-y-1 pl-5 text-ink-2">
+                <li>Scan the code, or type the address in Chrome.</li>
+                <li>Log in with the username and password the admin gave.</li>
+                <li>In Chrome&apos;s menu, choose <b>Add to Home screen</b> to open it like an app.</li>
+              </ol>
+              <p className="mt-2 text-[13px] text-ink-3">No other setup is needed. This computer must stay switched on and online.</p>
+            </div>
+          </div>
+        </Card>
       )}
 
       {!ip ? (

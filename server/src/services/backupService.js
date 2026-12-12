@@ -7,7 +7,7 @@
 // Each run is written to the backup_runs table (shown in Settings > Backups) and to backup-log.txt.
 import { spawn, execFile } from 'node:child_process';
 import { createReadStream, createWriteStream, existsSync } from 'node:fs';
-import { appendFile, copyFile, mkdir, readdir, rename, stat, unlink } from 'node:fs/promises';
+import { appendFile, copyFile, mkdir, open, readdir, rename, stat, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { createGunzip, createGzip } from 'node:zlib';
@@ -62,13 +62,20 @@ function run(cmd, args, { input, output } = {}) {
 
 const connArgs = () => ['-h', env.db.host, '-P', String(env.db.port), '-u', root().user, '--default-character-set=utf8mb4'];
 
-/** Write a compressed copy of the database. Returns its path and size. */
-export async function dumpDatabase(folder, label = env.db.database) {
-  await mkdir(folder, { recursive: true });
-  const file = path.join(folder, `${label}_${stamp()}.sql.gz`);
+/** Force a written file onto the disk, so a power cut right after cannot leave it empty. */
+export async function syncToDisk(file) {
+  const fh = await open(file, 'r+');
+  try { await fh.sync(); } finally { await fh.close(); }
+}
+
+/** Put a finished file in place of `file`: written as .part, flushed to disk, then swapped in.
+ *  Until the swap the previous copy stays untouched, so a power cut mid-way never loses it. */
+export async function replaceSafely(file, write) {
+  await mkdir(path.dirname(file), { recursive: true });
   const tmp = `${file}.part`;
   try {
-    await run(mysqlTool('mysqldump'), [...connArgs(), '--single-transaction', '--routines', '--triggers', '--hex-blob', '--add-drop-table', env.db.database], { output: tmp });
+    await write(tmp);
+    await syncToDisk(tmp);
     await rename(tmp, file);
   } catch (e) {
     await unlink(tmp).catch(() => {});
@@ -76,6 +83,13 @@ export async function dumpDatabase(folder, label = env.db.database) {
   }
   return { file, bytes: (await stat(file)).size };
 }
+
+/** mysqldump the database, compressed, into `file` (replacing it safely). */
+export const dumpTo = (file) => replaceSafely(file, (tmp) => run(mysqlTool('mysqldump'),
+  [...connArgs(), '--single-transaction', '--routines', '--triggers', '--hex-blob', '--add-drop-table', env.db.database], { output: tmp }));
+
+/** Write a compressed copy of the database. Returns its path and size. */
+export const dumpDatabase = (folder, label = env.db.database) => dumpTo(path.join(folder, `${label}_${stamp()}.sql.gz`));
 
 /** Load a .sql.gz copy into a database (the dump replaces each table it contains). */
 export const loadDump = (file, database) => run(mysqlTool('mysql'), [...connArgs(), database], { input: file });

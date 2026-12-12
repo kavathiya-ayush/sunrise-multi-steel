@@ -4,15 +4,22 @@
 //   npm run db:restore -- <file.sql.gz> --yes
 // Before restoring, the current data is saved as before-restore_<date>.sql.gz, so a wrong restore can be undone.
 import path from 'node:path';
-import { readdir } from 'node:fs/promises';
+import { readdir, stat } from 'node:fs/promises';
 import { env } from '../config/env.js';
-import { backupConfig, dumpDatabase, loadDump, mirrorFiles } from '../services/backupService.js';
+import { backupConfig, dumpDatabase, findUsb, loadDump, mirrorFiles } from '../services/backupService.js';
+import { latestFile } from '../services/liveBackupService.js';
 
 const [file] = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const yes = process.argv.includes('--yes');
 const dbFolder = path.join(backupConfig.dir, 'database');
 
 if (!file) {
+  // The instant copy holds everything up to the last entry: normally the one to restore.
+  for (const base of [backupConfig.dir, await findUsb()].filter(Boolean)) {
+    const latest = latestFile(base);
+    const s = await stat(latest).catch(() => null);
+    if (s) console.log(`Instant copy (up to the last entry, ${s.mtime.toLocaleString('en-IN')}):\n  ${latest}\n`);
+  }
   const names = (await readdir(dbFolder).catch(() => [])).filter((n) => n.endsWith('.sql.gz')).sort().reverse();
   console.log(names.length ? `Copies in ${dbFolder} (newest first):\n  ${names.slice(0, 15).join('\n  ')}` : `No copies found in ${dbFolder}`);
   console.log('\nTo restore one: npm run db:restore -- <full path of the file> --yes');

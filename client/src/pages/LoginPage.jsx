@@ -44,7 +44,7 @@ export function LoginPage() {
           </div>
           <div className="mt-[6px] h-[3px] rounded-sm bg-white/12" />
         </div>
-        <p className="hidden max-w-sm text-[15px] text-navy-muted lg:block">Stock, billets, purchases and payments for the plant, on the office PC and on phones over the plant Wi-Fi.</p>
+        <p className="hidden max-w-sm text-[15px] text-navy-muted lg:block">Stock, billets, purchases and payments for the plant, on the office PC and on phones.</p>
       </div>
 
       <div className="flex items-start justify-center px-5 py-10 sm:items-center lg:px-12">

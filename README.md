@@ -114,7 +114,9 @@ To run it by hand instead, use `npm --prefix server start`. Change every value i
 
 ## Phones
 
-Workers can use their Android phones on the plant Wi-Fi: Goods received with **Take photo**, Stock out, Add expense. Forms stack into one column on a phone, and the Save button stays in reach. Nothing goes over the internet: phones talk straight to the office computer.
+Workers can use their Android phones on the plant Wi-Fi: Goods received with **Take photo**, Stock out, Add expense. Forms stack into one column on a phone, and the Save button stays in reach. On the Wi-Fi, phones talk straight to the office computer.
+
+**From another place** (the factory, the owner at home): set up a Cloudflare Tunnel, see [CLOUDFLARE.md](CLOUDFLARE.md). Everyone then opens one internet address, and the data still lives only on the office computer. Phones need no certificate that way.
 
 **Why there is a certificate.** Phones only allow the camera on secure (`https://`) pages. The app makes its own certificate authority, "Sunrise Multi Steel local CA", the first time it starts in office mode. Each phone trusts it **once**. The app then issues itself a certificate for this computer's current addresses, renews it before it expires, and replaces it within a minute when the Wi-Fi address changes, for example when a laptop moves from the office to the plant. Phones never need to be set up again. The CA's private key stays in `server/certs` on this computer and is not in git. Back up that folder, or every phone has to be set up again after a reinstall.
 
@@ -142,7 +144,11 @@ Ports: `HTTPS_PORT` (5443) and `HTTP_PORT` (5080) in `.env`. The http port only 
 
 ## Backups
 
-Every evening at 19:00 the computer makes a copy of the database and all bill photos/PDFs. If the computer is off at 19:00, the copy is made as soon as it is next switched on. It waits up to 15 minutes for MySQL to start.
+**Instant copy after every entry.** A few seconds after anything is saved (an entry, a bill photo, a cancel, a setting), the app copies the whole database again and brings the bill files up to date. The copy goes to `C:\Sunrise-Backups\latest\steel_plant_latest.sql.gz`, and to the same place on the USB drive when it is plugged in. Each new copy replaces the last one, but only once it is complete and written to the disk, so a power cut in the middle never leaves you without a copy. It takes about a second. **Settings → Backups** shows when it was last updated. The instant copy runs only in the office app (`npm start` / autostart), never in tests.
+
+Because the instant copy also copies a mistake (a wrong deletion is saved like any entry), the evening copies below keep one dated copy a day to go back to.
+
+**Evening copy.** Every evening at 19:00 the computer makes a copy of the database and all bill photos/PDFs. If the computer is off at 19:00, the copy is made as soon as it is next switched on. It waits up to 15 minutes for MySQL to start.
 
 **Where the copies go:**
 
@@ -166,7 +172,7 @@ Add `-- 20:30` for another time, or `-- --remove` to stop the schedule. It shows
 **Bring data back (restore):**
 
 1. Stop the app.
-2. List the copies:
+2. List the copies. The instant copy, with everything up to the last entry, is shown first:
 
    ```powershell
    npm --prefix server run db:restore
@@ -178,7 +184,7 @@ Add `-- 20:30` for another time, or `-- --remove` to stop the schedule. It shows
    npm --prefix server run db:restore -- "E:\Sunrise-Backups\database\steel_plant_2026-12-11_1900.sql.gz" --yes
    ```
 
-   Missing bill files are copied back from the `uploads` folder next to that `database` folder.
+   For the instant copy, use `C:\Sunrise-Backups\latest\steel_plant_latest.sql.gz` (or the one on the USB drive). Missing bill files are copied back from the `uploads` folder next to that `database` or `latest` folder.
 4. Start the app again.
 
 ## 4. Tests

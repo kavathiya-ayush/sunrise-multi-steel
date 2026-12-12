@@ -24,6 +24,8 @@ export const env = {
   jwtSecret: process.env.JWT_SECRET,
   jwtExpires: process.env.JWT_EXPIRES || '10h',
   corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:5173',
+  // The internet address through a Cloudflare Tunnel, if there is one (see CLOUDFLARE.md).
+  publicUrl: (process.env.PUBLIC_URL || '').replace(/\/+$/, '') || null,
   // Bill photos and PDFs. Back this folder up together with the database.
   uploadDir: process.env.UPLOAD_DIR || fileURLToPath(new URL('../../uploads', import.meta.url)),
 };

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, DatabaseBackup, HardDrive, Usb } from 'lucide-react';
+import { AlertTriangle, DatabaseBackup, HardDrive, Usb, Zap } from 'lucide-react';
 import { api } from '../services/api';
 import { useFeedback } from '../components/feedback';
 import { Badge, Button, Card, EmptyState, PageHeader, Spinner } from '../components/ui';
@@ -34,11 +34,15 @@ export function BackupsPage() {
 
   if (error) return <EmptyState title="Could not load backups" text={error} />;
   if (!data) return <Spinner />;
-  const { runs, warning, running, config } = data;
+  const { runs, warning, running, config, live } = data;
+  const ago = (iso) => {
+    const s = Math.round((Date.now() - new Date(iso).getTime()) / 1000);
+    return s < 60 ? 'a few seconds ago' : s < 3600 ? `${Math.round(s / 60)} min ago` : dateTime(iso);
+  };
 
   return (
     <div className="rise">
-      <PageHeader title="Backups" subtitle="A copy of all entries and bill photos, made every evening"
+      <PageHeader title="Backups" subtitle="A copy of all entries and bill photos, updated after every entry, plus one dated copy every evening"
         actions={<Button variant="primary" icon={DatabaseBackup} loading={running} onClick={runNow}>{running ? 'Backing up' : 'Back up now'}</Button>} />
 
       {warning && !running && (
@@ -47,13 +51,33 @@ export function BackupsPage() {
         </p>
       )}
 
+      <Card className="mb-4">
+        <div className="flex gap-3">
+          <Zap size={20} className={`mt-0.5 shrink-0 ${live?.error ? 'text-bad' : 'text-accent-ink'}`} />
+          <div className="text-sm">
+            <p className="font-medium">Instant copy, updated after every entry</p>
+            {!live?.enabled ? (
+              <p className="mt-1 text-ink-2">Runs when the app is started for daily use (the office app). Not running in this test copy.</p>
+            ) : live.error ? (
+              <p className="mt-1 text-bad">The last instant copy failed at {dateTime(live.error.at)}: {live.error.message}</p>
+            ) : live.ok ? (
+              <p className="mt-1 text-ink-2">
+                {live.pending ? 'Updating now. ' : ''}Last updated {ago(live.ok.at)}, {size(live.ok.bytes)},
+                {live.ok.usb ? ` on this computer and the USB drive (${live.ok.usb}).` : ` on this computer only: plug in the USB drive named ${live.usbLabel}.`}
+              </p>
+            ) : <p className="mt-1 text-ink-2">Making the first copy…</p>}
+            <p className="mt-1 text-[13px] text-ink-3">Each new copy replaces the last one, and only after it is complete, so a power cut never leaves you without a copy. <code>{live?.file}</code></p>
+          </div>
+        </div>
+      </Card>
+
       <div className="mb-4 grid gap-4 lg:grid-cols-2">
         <Card>
           <div className="flex gap-3">
             <HardDrive size={20} className="mt-0.5 shrink-0 text-ink-3" />
             <div className="text-sm">
-              <p className="font-medium">On this computer</p>
-              <p className="mt-1 text-ink-2"><code className="text-[13px]">{config.dir}</code>. Copies from the last {config.keepDays} days are kept.</p>
+              <p className="font-medium">Evening copies on this computer</p>
+              <p className="mt-1 text-ink-2"><code className="text-[13px]">{config.dir}</code>. One dated copy a day, kept for {config.keepDays} days, so you can go back to before a wrong entry or deletion.</p>
             </div>
           </div>
         </Card>

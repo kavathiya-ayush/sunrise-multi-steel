@@ -66,6 +66,10 @@ if (!appMode) {
   });
   http.createServer(phoneSetupApp(env.httpsPort)).listen(env.httpPort);
 
+  // A fresh backup copy a few seconds after every entry (see services/liveBackupService.js).
+  const { enableLiveBackup } = await import('./services/liveBackupService.js');
+  enableLiveBackup();
+
   // Wi-Fi address changed (e.g. the laptop moved from the office to the plant)? Reissue the
   // certificate and switch to it without stopping. Phones keep working: they trust the Sunrise CA.
   setInterval(async () => {

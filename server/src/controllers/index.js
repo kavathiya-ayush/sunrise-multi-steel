@@ -167,12 +167,17 @@ export const phoneCtl = {
   info: async (req, res) => {
     const certs = await import('../services/certService.js');
     const fingerprint = await certs.caFingerprint().catch(() => null);
-    res.json({ ips: certs.lanAddresses(), httpsPort: env.httpsPort, httpPort: env.httpPort, secure: req.secure, fingerprint });
+    res.json({ ips: certs.lanAddresses(), httpsPort: env.httpsPort, httpPort: env.httpPort, secure: req.secure, fingerprint, publicUrl: env.publicUrl });
   },
 };
 
 export const backupCtl = {
-  status: async (_req, res) => res.json(await backups.backupStatus(dbQuery)),
+  status: async (_req, res) => {
+    const { liveBackupStatus } = await import('../services/liveBackupService.js');
+    const [status, live] = [await backups.backupStatus(dbQuery), await liveBackupStatus()];
+    if (live.error) status.warning = `The instant backup copy is failing: ${live.error.message}`;
+    res.json({ ...status, live });
+  },
   run: async (_req, res) => res.status(202).json(await backups.startBackup(dbQuery)),
 };
 
