@@ -41,12 +41,15 @@ export function RecordPaymentPage() {
     setPayables(null);
     setAmounts({});
     if (!supplierId) return;
+    let current = true; // a slow answer for a supplier no longer chosen is ignored
     api.get(`/suppliers/${supplierId}/payables`).then((p) => {
+      if (!current) return;
       setPayables(p);
       const inv = params.get('invoice');
       const target = p.invoices.find((i) => String(i.id) === inv);
       if (target) setAmounts({ [`p${target.id}`]: target.balance });
-    }).catch((e) => toast(e.message, 'bad'));
+    }).catch((e) => current && toast(e.message, 'bad'));
+    return () => { current = false; };
   }, [supplierId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const rows = payables ? [

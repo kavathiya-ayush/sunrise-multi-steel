@@ -7,7 +7,8 @@ import { STOCK_STATUS_SQL } from './stockService.js';
 export async function dashboard(user) {
   const t = today();
   const month = t.slice(0, 7);
-  const since = `${Number(t.slice(0, 4)) - 1}-${t.slice(5, 7)}-01`; // 12 months including this one
+  const start = new Date(Date.UTC(Number(t.slice(0, 4)), Number(t.slice(5, 7)) - 12, 1));
+  const since = start.toISOString().slice(0, 10); // the 1st of the month 11 months ago: 12 months including this one
 
   const [stock] = await query(`
     SELECT COUNT(*) AS active_materials, COALESCE(SUM(stock_value), 0) AS stock_value,
@@ -19,7 +20,7 @@ export async function dashboard(user) {
   const [moves] = await query(`
     SELECT COALESCE(SUM(value_in), 0) AS inward_value, SUM(qty_in > 0) AS inward_count,
            COALESCE(SUM(value_out), 0) AS outward_value, SUM(qty_out > 0) AS outward_count
-    FROM stock_transactions WHERE txn_date = ? AND txn_type IN ('INWARD','PURCHASE','OUTWARD')`, [t]);
+    FROM stock_transactions WHERE txn_date = ? AND txn_type IN ('INWARD','PURCHASE','OUTWARD') AND status = 'ACTIVE'`, [t]);
   const recentStock = await query(`
     SELECT t.id, t.txn_no, t.txn_date, t.txn_type, m.name AS material_name, c.name AS category, t.entry_qty, t.entry_unit, t.status
     FROM stock_transactions t JOIN materials m ON m.id = t.material_id JOIN material_categories c ON c.id = m.category_id ORDER BY t.id DESC LIMIT 6`);
@@ -89,7 +90,7 @@ export async function dashboard(user) {
              COALESCE(SUM(CASE WHEN entry_type = 'OUT' AND entry_date = ? THEN weight_mt END), 0) AS out_today_mt,
              COALESCE(SUM(CASE WHEN entry_type = 'OUT' AND entry_date = ? THEN pieces END), 0) AS out_today_pcs,
              COALESCE(SUM(CASE WHEN entry_type = 'MADE' AND DATE_FORMAT(entry_date, '%Y-%m') = ? THEN weight_mt END), 0) AS made_month_mt,
-             COUNT(*) AS entries
+             COUNT(*) AS entries, (SELECT COUNT(*) FROM billet_sizes WHERE is_active = 1) AS sizes
       FROM billet_entries WHERE status = 'ACTIVE'`, [t, t, t, t, month]);
     result.billets = b;
   }

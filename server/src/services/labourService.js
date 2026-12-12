@@ -59,10 +59,11 @@ async function start(d) {
   return {};
 }
 
-async function lockLabourer(conn, id) {
+/** Someone who has left can still get their last salary (and have their advance cut), but no new advance. */
+async function lockLabourer(conn, id, { forAdvance = false } = {}) {
   const [[l]] = await conn.query(`SELECT l.*, ${PENDING_SQL} AS pending_advance FROM labourers l WHERE l.id = ? FOR UPDATE`, [id]);
   if (!l) throw notFound('Labourer');
-  if (!l.is_active) throw new HttpError(400, `${l.name} is marked as left. Mark them active first`);
+  if (forAdvance && !l.is_active) throw new HttpError(400, `${l.name} is marked as left. Mark them active first`);
   return l;
 }
 
@@ -70,7 +71,7 @@ export async function giveAdvance(d, user) {
   const { dup } = await start(d);
   if (dup) return dup;
   return withTransaction(async (conn) => {
-    const l = await lockLabourer(conn, d.labourer_id);
+    const l = await lockLabourer(conn, d.labourer_id, { forAdvance: true });
     const entryNo = await nextDocNo(conn, 'ADV', d.pay_date);
     const [r] = await conn.query(`INSERT INTO labour_payments
       (entry_no, entry_type, labourer_id, pay_date, amount, payment_mode, notes, request_id, created_by)

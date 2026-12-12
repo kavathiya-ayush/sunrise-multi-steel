@@ -63,9 +63,9 @@ export async function createSize(d, user) {
     if (hasOpening) {
       const date = d.opening_entry_date;
       const entryNo = await nextDocNo(conn, PREFIX.OPENING, date);
-      await conn.query(`INSERT INTO billet_entries (entry_no, entry_type, entry_date, size_id, weight_mt, pieces, note, created_by)
+      const [e] = await conn.query(`INSERT INTO billet_entries (entry_no, entry_type, entry_date, size_id, weight_mt, pieces, note, created_by)
         VALUES (?, 'OPENING', ?, ?, ?, ?, 'Already in the yard when the size was added', ?)`, [entryNo, date, id, d.opening_weight_mt, d.opening_pieces, user.id]);
-      await audit(conn, user.id, 'CREATED', 'billet_entry', id, { entry_no: entryNo, type: 'OPENING', weight_mt: d.opening_weight_mt, pieces: d.opening_pieces });
+      await audit(conn, user.id, 'CREATED', 'billet_entry', e.insertId, { size_id: id, entry_no: entryNo, type: 'OPENING', weight_mt: d.opening_weight_mt, pieces: d.opening_pieces });
     }
     return { id, name: same?.name ?? d.name };
   });

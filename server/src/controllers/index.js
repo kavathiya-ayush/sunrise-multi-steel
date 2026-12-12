@@ -78,7 +78,11 @@ export const supplierCtl = {
 
 export const purchaseCtl = {
   list: async (req, res) => res.json(await purchases.listPurchases(req.query)),
-  get: async (req, res) => res.json(await purchases.getPurchase(id(req))),
+  get: async (req, res) => {
+    const p = await purchases.getPurchase(id(req));
+    if (!can(req.user.role, 'payments.view')) delete p.payments; // workers see the bill, not how it was paid
+    res.json(p);
+  },
   create: async (req, res) => res.status(201).json(await purchases.createPurchase(V.purchaseSchema.parse(req.body), req.user)),
   cancel: async (req, res) => res.json(await purchases.cancelPurchase(id(req), reason(req), req.user)),
   files: async (req, res) => res.json(await files.listFiles(id(req))),

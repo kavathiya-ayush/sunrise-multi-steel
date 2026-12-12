@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -126,7 +126,8 @@ export function StockEntriesPage() {
   };
 
   const isIn = (t) => t.txn_type !== 'OUTWARD';
-  const columns = useMemo(() => [
+  // Built on every render so Cancel always reloads with the filters on screen.
+  const columns = [
     { key: 'txn_date', label: 'Date', type: 'date',
       render: (t) => <><span className="whitespace-nowrap">{date(t.txn_date)}</span><span className="block font-mono text-[11px] text-ink-3">{t.txn_no}</span></> },
     { key: 'txn_type', label: 'In / out', sortable: false,
@@ -142,7 +143,7 @@ export function StockEntriesPage() {
       key: '_actions', label: '', render: (t) => (t.status === 'ACTIVE' && t.txn_type !== 'PURCHASE'
         ? <Button size="sm" variant="ghost" icon={Undo2} onClick={() => cancel(t)}>Cancel</Button> : null),
     }] : []),
-  ], [can]); // eslint-disable-line react-hooks/exhaustive-deps
+  ];
 
   return (
     <>

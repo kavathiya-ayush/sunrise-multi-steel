@@ -38,7 +38,7 @@ export async function createPurchase(d, user) {
     if (!supplier) throw notFound('Supplier');
     if (!supplier.is_active) throw new HttpError(400, 'This supplier is inactive. Activate it before posting a purchase');
     const [[dupInvoice]] = await conn.query(
-      'SELECT purchase_no FROM purchases WHERE supplier_id = ? AND supplier_invoice_no = ?', [d.supplier_id, d.supplier_invoice_no]);
+      "SELECT purchase_no FROM purchases WHERE supplier_id = ? AND supplier_invoice_no = ? AND status <> 'CANCELLED'", [d.supplier_id, d.supplier_invoice_no]);
     if (dupInvoice) throw new HttpError(409, `Invoice ${d.supplier_invoice_no} is already posted for this supplier as ${dupInvoice.purchase_no}`);
 
     const purchaseNo = await nextDocNo(conn, 'PUR', d.purchase_date);

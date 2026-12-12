@@ -244,7 +244,8 @@ export function LabourPaymentsPage() {
     catch (e) { toast(e.message, 'bad'); }
   };
 
-  const columns = useMemo(() => [
+  // Built on every render so Cancel always reloads with the filters on screen.
+  const columns = [
     { key: 'pay_date', label: 'Date paid', type: 'date',
       render: (p) => <><span className="whitespace-nowrap">{date(p.pay_date)}</span><span className="block font-mono text-[11px] text-ink-3">{p.entry_no}</span></> },
     { key: 'entry_type', label: 'Type', sortable: false, render: (p) => TYPE_BADGE[p.entry_type] },
@@ -261,7 +262,7 @@ export function LabourPaymentsPage() {
     ...(can('labour.cancel') ? [{
       key: '_actions', label: '', render: (p) => (p.status === 'ACTIVE' ? <Button size="sm" variant="ghost" icon={Undo2} onClick={() => cancel(p)}>Cancel</Button> : null),
     }] : []),
-  ], [can]); // eslint-disable-line react-hooks/exhaustive-deps
+  ];
 
   return (
     <>

@@ -133,8 +133,10 @@ CREATE TABLE purchases (
   cancelled_by        INT NULL,
   cancelled_at        DATETIME NULL,
   cancel_reason       VARCHAR(300) NULL,
+  -- The invoice number while the purchase counts; NULL once cancelled, so a cancelled bill can be entered again correctly.
+  active_invoice_no   VARCHAR(50) AS (CASE WHEN status <> 'CANCELLED' THEN supplier_invoice_no END) PERSISTENT,
   CHECK (grand_total >= 0 AND amount_paid >= 0 AND amount_paid <= grand_total),
-  UNIQUE KEY uq_supplier_invoice (supplier_id, supplier_invoice_no),
+  UNIQUE KEY uq_supplier_invoice (supplier_id, active_invoice_no),
   FOREIGN KEY (supplier_id) REFERENCES suppliers(id),
   FOREIGN KEY (created_by) REFERENCES users(id),
   FOREIGN KEY (cancelled_by) REFERENCES users(id),

@@ -4,6 +4,7 @@ import { HttpError, notFound } from '../utils/http.js';
 import { queryPage, filters } from '../utils/list.js';
 import { statusFor } from './purchaseService.js';
 import { assertNotFuture } from './stockService.js';
+import { getSettings } from './settingsService.js';
 
 /** Open invoices and opening balance a supplier can be paid against. */
 export async function payables(supplierId) {
@@ -26,6 +27,7 @@ export async function createPayment(d, user) {
   const purchaseIds = d.allocations.filter((a) => a.purchase_id).map((a) => Number(a.purchase_id));
   if (new Set(purchaseIds).size !== purchaseIds.length) throw new HttpError(400, 'Each invoice can appear only once in a payment');
   if (d.allocations.filter((a) => a.opening_balance).length > 1) throw new HttpError(400, 'The opening balance can appear only once');
+  if (!(await getSettings()).payment_modes.includes(d.payment_mode)) throw new HttpError(400, 'Choose a payment mode from the list');
 
   return withTransaction(async (conn) => {
     const [[supplier]] = await conn.query('SELECT id, name FROM suppliers WHERE id = ? FOR UPDATE', [d.supplier_id]);

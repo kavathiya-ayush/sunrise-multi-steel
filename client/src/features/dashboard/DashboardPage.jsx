@@ -66,7 +66,7 @@ export function DashboardPage() {
       <PageHeader title="Dashboard" subtitle={date(d.today)}
         actions={<>
           {can('purchases.create') && <Button to="/purchases/new" variant="primary" icon={PackagePlus}>Goods received</Button>}
-          {can('billets.create') && <Button to="/billets?new=made" icon={Layers}>Billets made</Button>}
+          {can('billets.create') && d.billets?.sizes > 0 && <Button to="/billets?new=made" icon={Layers}>Billets made</Button>}
           {can('stock.move') && <Button to="/stock/entries?new=out" icon={PackageMinus}>Stock out</Button>}
           {can('expenses.create') && <Button to="/expenses?new=1" icon={Banknote}>Add expense</Button>}
           {can('payments.create') && <Button to="/payments/new" icon={Wallet}>Pay supplier</Button>}

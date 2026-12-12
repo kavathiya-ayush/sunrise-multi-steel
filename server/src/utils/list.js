@@ -8,7 +8,7 @@ import { query } from '../config/db.js';
  */
 export async function queryPage(baseSql, params, q, { sortable = [], search = [], sums = [], defaultSort, defaultDir = 'desc' } = {}) {
   const all = q.all === '1' || q.all === 'true';
-  const pageSize = all ? 10000 : Math.min(Math.max(Number(q.pageSize) || 20, 1), 200);
+  const pageSize = all ? 100000 : Math.min(Math.max(Number(q.pageSize) || 20, 1), 200);
   const page = all ? 1 : Math.max(Number(q.page) || 1, 1);
   const sort = sortable.includes(q.sort) ? q.sort : defaultSort || sortable[0];
   const dir = (q.dir || defaultDir).toLowerCase() === 'asc' ? 'ASC' : 'DESC';
@@ -28,7 +28,8 @@ export async function queryPage(baseSql, params, q, { sortable = [], search = []
     [...params, ...whereParams, pageSize, (page - 1) * pageSize]);
 
   const { count, ...sumValues } = totals;
-  return { rows, total: Number(count), page, pageSize, totals: sums.length ? sumValues : undefined };
+  // truncated: an export asked for every row but there were more than fit in one go.
+  return { rows, total: Number(count), page, pageSize, truncated: Number(count) > rows.length && all, totals: sums.length ? sumValues : undefined };
 }
 
 /** Build "AND col >= ?" style conditions from optional filters. */

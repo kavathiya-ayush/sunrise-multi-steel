@@ -5,10 +5,28 @@ import { withTransaction, query, audit } from '../config/db.js';
 import { permissionsFor } from '../config/permissions.js';
 import { HttpError, notFound } from '../utils/http.js';
 
+// Wrong passwords: after 5 tries in 15 minutes a username waits 10 minutes, so nobody on the
+// Wi-Fi can try thousands of passwords. Kept in memory: a restart clears it.
+const FAIL_LIMIT = 5, FAIL_WINDOW = 15 * 60_000, LOCK_FOR = 10 * 60_000;
+const failures = new Map(); // username -> { count, first, lockedUntil }
+
 export async function login({ username, password }) {
+  const key = username.toLowerCase();
+  const f = failures.get(key);
+  if (f?.lockedUntil > Date.now()) {
+    throw new HttpError(429, `Too many wrong passwords. Try again in ${Math.ceil((f.lockedUntil - Date.now()) / 60_000)} minutes, or ask the admin to reset it`);
+  }
   const [u] = await query('SELECT * FROM users WHERE username = ?', [username]);
   // Same message for unknown user and wrong password, so usernames cannot be guessed.
-  if (!u || !(await bcrypt.compare(password, u.password_hash))) throw new HttpError(401, 'Wrong username or password');
+  if (!u || !(await bcrypt.compare(password, u.password_hash))) {
+    const now = Date.now();
+    const cur = f && now - f.first < FAIL_WINDOW ? f : { count: 0, first: now };
+    cur.count += 1;
+    if (cur.count >= FAIL_LIMIT) { cur.lockedUntil = now + LOCK_FOR; cur.count = 0; cur.first = now; }
+    failures.set(key, cur);
+    throw new HttpError(401, 'Wrong username or password');
+  }
+  failures.delete(key);
   if (!u.is_active) throw new HttpError(403, 'This account is not active. Contact the admin');
   const token = jwt.sign({ sub: u.id, role: u.role }, env.jwtSecret, { expiresIn: env.jwtExpires });
   await query("INSERT INTO audit_logs (user_id, action, entity, entity_id) VALUES (?, 'LOGIN', 'user', ?)", [u.id, u.id]);

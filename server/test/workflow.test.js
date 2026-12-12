@@ -480,3 +480,33 @@ test('billets: made adds stock, out can never exceed it, cancels keep stock righ
   assert.equal((await ok('GET', '/dashboard', null, 'store')).billets.stock_mt, '10.500');
   await ok('GET', '/reports/billet-daily?all=1', null, 'store');
 });
+
+test('review fixes: re-enter a cancelled invoice, real dates only, workers never see payments, leavers get paid, login lockout', async () => {
+  const day = (await ok('GET', '/dashboard')).today;
+  const bill = (rate, requestId) => ({ purchase_date: day, supplier_id: ids.supplier, supplier_invoice_no: 'RE/77', request_id: requestId,
+    items: [{ material_id: ids.scrap, quantity: '1', unit: 'MT', rate }] });
+  const wrong = await ok('POST', '/purchases', bill('99999', randomUUID()), 'store');
+  assert.equal((await api('POST', '/purchases', bill('31000', randomUUID()), 'store')).status, 409); // still counts: blocked
+  await ok('POST', `/purchases/${wrong.id}/cancel`, { reason: 'Wrong rate typed' });
+  const right = await ok('POST', '/purchases', bill('31000', randomUUID()), 'store'); // cancelled one no longer blocks it
+  assert.notEqual(right.id, wrong.id);
+
+  const bad = await api('POST', '/expenses', { expense_date: '2026-02-30', expense_type: 'Other expense', amount: '10', payment_mode: 'Cash', notes: 'x' }, 'store');
+  assert.equal(bad.status, 400);
+  assert.equal(bad.body.message, 'Choose a valid date');
+
+  assert.equal((await ok('GET', `/purchases/${right.id}`, null, 'store')).payments, undefined);
+  assert.ok(Array.isArray((await ok('GET', `/purchases/${right.id}`, null, 'manager')).payments));
+  assert.equal((await api('POST', '/payments', { payment_date: day, supplier_id: ids.supplier, payment_mode: 'Barter',
+    allocations: [{ purchase_id: right.id, amount: '1' }] }, 'manager')).status, 400);
+
+  const leaver = await ok('POST', '/labourers', { name: 'Leaving Labourer', pay_type: 'DAILY', rate: '500' }, 'manager');
+  await ok('POST', '/labour/advances', { labourer_id: leaver.id, pay_date: day, amount: '1000', payment_mode: 'Cash' }, 'manager');
+  await ok('PUT', `/labourers/${leaver.id}`, { name: 'Leaving Labourer', pay_type: 'DAILY', rate: '500', is_active: false }, 'manager');
+  assert.equal((await api('POST', '/labour/advances', { labourer_id: leaver.id, pay_date: day, amount: '100', payment_mode: 'Cash' }, 'manager')).status, 400);
+  const last = await ok('POST', '/labour/salaries', { labourer_id: leaver.id, pay_date: day, salary_month: day.slice(0, 7), days_worked: '4', advance_cut: '1000', payment_mode: 'Cash' }, 'manager');
+  assert.equal(last.amount, '1000.00');
+
+  for (let i = 0; i < 5; i++) assert.equal((await api('POST', '/auth/login', { username: 'lockme', password: 'nope' }, null)).status, 401);
+  assert.equal((await api('POST', '/auth/login', { username: 'lockme', password: 'nope' }, null)).status, 429);
+});

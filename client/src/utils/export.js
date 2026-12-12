@@ -16,6 +16,9 @@ export function cellText(col, row) {
 }
 
 const isNumeric = (c) => ['money', 'qty', 'count'].includes(c.type);
+const XLSX_FORMAT = { money: '#,##0.00', qty: '#,##0.###', count: '#,##0' };
+/** A total in the column's own format: MT keeps its decimals, counts have none. */
+const totalText = (c, v) => (c.type === 'money' ? plain(v) : c.type === 'qty' ? qty(v) : count(v));
 const fileName = (title) => `${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${new Date().toISOString().slice(0, 10)}`;
 
 export async function exportExcel({ title, columns, rows, totals, subtitle }) {
@@ -23,13 +26,13 @@ export async function exportExcel({ title, columns, rows, totals, subtitle }) {
   const header = columns.map((c) => ({ value: c.label, fontWeight: 'bold' }));
   const body = rows.map((r) => columns.map((c) => {
     const v = r[c.key];
-    if (isNumeric(c) && v != null && v !== '') return { type: Number, value: Number(v), format: c.type === 'money' ? '#,##0.00' : '#,##0.###' };
+    if (isNumeric(c) && v != null && v !== '') return { type: Number, value: Number(v), format: XLSX_FORMAT[c.type] };
     return { type: String, value: cellText(c, r) };
   }));
   const data = [[{ value: title, fontWeight: 'bold' }], ...(subtitle ? [[{ value: subtitle }]] : []), [], header, ...body];
   if (totals) {
     data.push(columns.map((c, i) => (i === 0 ? { value: 'Total', fontWeight: 'bold' }
-      : totals[c.key] != null ? { type: Number, value: Number(totals[c.key]), fontWeight: 'bold', format: '#,##0.00' } : null)));
+      : totals[c.key] != null ? { type: Number, value: Number(totals[c.key]), fontWeight: 'bold', format: XLSX_FORMAT[c.type] || '#,##0.00' } : null)));
   }
   await writeXlsxFile(data, { fileName: `${fileName(title)}.xlsx`, columns: columns.map((c) => ({ width: isNumeric(c) ? 16 : 22 })) });
 }
@@ -60,7 +63,7 @@ export async function exportPdf({ title, columns, rows, totals, subtitle, compan
     startY: 84,
     head: [columns.map((c) => (c.type === 'money' ? `${c.label} (INR)` : c.label))],
     body: rows.map((r) => columns.map((c) => pdfText(c, r))),
-    foot: totals ? [columns.map((c, i) => (i === 0 ? 'Total' : totals[c.key] != null ? (c.type === 'money' ? plain(totals[c.key]) : count(totals[c.key])) : ''))] : undefined,
+    foot: totals ? [columns.map((c, i) => (i === 0 ? 'Total' : totals[c.key] != null ? totalText(c, totals[c.key]) : ''))] : undefined,
     styles: { fontSize: 8, cellPadding: 4 },
     headStyles: { fillColor: [38, 43, 45] },
     footStyles: { fillColor: [238, 240, 243], textColor: 20, fontStyle: 'bold' },

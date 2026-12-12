@@ -6,6 +6,7 @@
 //   4. Bill photos and PDFs attached to purchases: the purchase_files table.
 //   5. Backups: the backup_runs table.
 //   6. Billets: the billet_sizes and billet_entries tables.
+//   7. A cancelled purchase no longer blocks entering the same supplier invoice again.
 import { readFile } from 'node:fs/promises';
 import mysql from 'mysql2/promise';
 import { env } from '../config/env.js';
@@ -36,6 +37,23 @@ try {
     await conn.query(ddl);
     console.log(`Table ${table} ready`);
   }
+
+  // A cancelled purchase must not block re-entering its invoice number: unique only while it counts.
+  // Each step checks first, so a run that stopped half way finishes cleanly next time.
+  const indexCols = async (name) => (await conn.query(`SELECT GROUP_CONCAT(column_name ORDER BY seq_in_index) AS cols
+    FROM information_schema.statistics WHERE table_schema = ? AND table_name = 'purchases' AND index_name = ?`, [db, name]))[0][0].cols;
+  if ((await indexCols('uq_supplier_invoice')) !== 'supplier_id,active_invoice_no') {
+    if (!(await column('purchases', 'active_invoice_no'))) {
+      await conn.query(`ALTER TABLE purchases ADD COLUMN active_invoice_no VARCHAR(50)
+        AS (CASE WHEN status <> 'CANCELLED' THEN supplier_invoice_no END) PERSISTENT AFTER cancel_reason`);
+    }
+    // The supplier foreign key needs an index on supplier_id at every moment, so a stand-in key comes first.
+    if (!(await indexCols('uq_supplier_active_invoice'))) await conn.query('ALTER TABLE purchases ADD UNIQUE KEY uq_supplier_active_invoice (supplier_id, active_invoice_no)');
+    if (await indexCols('uq_supplier_invoice')) await conn.query('ALTER TABLE purchases DROP INDEX uq_supplier_invoice');
+    await conn.query('ALTER TABLE purchases ADD UNIQUE KEY uq_supplier_invoice (supplier_id, active_invoice_no)');
+    await conn.query('ALTER TABLE purchases DROP INDEX uq_supplier_active_invoice');
+    console.log('Purchases: a cancelled invoice number can now be entered again');
+  } else console.log('Purchase invoice rule already up to date');
 
   // Expense types used to be a list in settings; copy it into the table once.
   const [[{ n }]] = await conn.query('SELECT COUNT(*) AS n FROM expense_types');

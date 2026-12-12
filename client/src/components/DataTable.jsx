@@ -20,7 +20,7 @@ export function DataTable({ list, columns, filters, title, subtitle, emptyText =
   const [exporting, setExporting] = useState(null);
   const rows = data?.rows || [];
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
-  const exportCols = columns.filter((c) => c.key !== '_actions');
+  const exportCols = columns.filter((c) => !c.key.startsWith('_')); // buttons are not data
 
   const sortBy = (key) => setQuery({ sort: key, dir: query.sort === key && query.dir !== 'asc' ? 'asc' : 'desc' });
 
@@ -28,6 +28,7 @@ export function DataTable({ list, columns, filters, title, subtitle, emptyText =
     setExporting(kind);
     try {
       const all = await fetchAll();
+      if (all.truncated) toast(`Only the first ${count(all.rows.length)} of ${count(all.total)} rows fit in one file. Narrow the dates to get the rest`, 'bad');
       const args = { title, subtitle, columns: exportCols, rows: all.rows, totals: all.totals, company: settings?.company_name };
       await (kind === 'xlsx' ? exportExcel(args) : exportPdf(args));
     } catch (e) {
@@ -59,7 +60,7 @@ export function DataTable({ list, columns, filters, title, subtitle, emptyText =
           <thead>
             <tr className="border-b border-line bg-raised/60 text-left">
               {columns.map((c) => {
-                const sortable = c.sortable !== false && c.key !== '_actions';
+                const sortable = c.sortable !== false && !c.key.startsWith('_');
                 const active = query.sort === c.key;
                 return (
                   <th key={c.key} className={cx('h-10 px-4 text-[13px] font-medium whitespace-nowrap text-ink-2', RIGHT.includes(c.type) && 'text-right')}>

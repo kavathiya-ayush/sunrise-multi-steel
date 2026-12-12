@@ -8,7 +8,9 @@ const decimal = (places, label = 'This value') =>
 const positive = (places, label) => decimal(places, label).refine((v) => Number(v) > 0, `${label} must be more than zero`);
 const percent = decimal(2, 'Percent').refine((v) => Number(v) <= 100, 'Percent cannot be more than 100');
 
-const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Choose a valid date');
+// A real calendar date: 2026-02-30 is refused here instead of failing inside MySQL.
+const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Choose a valid date')
+  .refine((v) => { const d = new Date(`${v}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v; }, 'Choose a valid date');
 const text = (max) => z.string().trim().max(max, `Keep this under ${max} characters`);
 const optText = (max) => text(max).optional().nullable().transform((v) => v || null);
 const id = z.coerce.number().int().positive('Please choose one');

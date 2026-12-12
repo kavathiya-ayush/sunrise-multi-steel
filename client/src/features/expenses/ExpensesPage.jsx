@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -165,7 +165,8 @@ export function ExpensesPage() {
     catch (err) { toast(err.message, 'bad'); }
   };
 
-  const columns = useMemo(() => [
+  // Built on every render so Cancel always reloads with the filters on screen.
+  const columns = [
     { key: 'expense_date', label: 'Date', type: 'date',
       render: (e) => <><span className="whitespace-nowrap">{date(e.expense_date)}</span><span className="block font-mono text-[11px] text-ink-3">{e.expense_no}</span></> },
     { key: 'expense_type', label: 'Spent on' },
@@ -180,7 +181,7 @@ export function ExpensesPage() {
     ...(can('expenses.cancel') ? [{
       key: '_actions', label: '', render: (e) => (e.status === 'ACTIVE' ? <Button size="sm" variant="ghost" icon={Undo2} onClick={() => cancel(e)}>Cancel</Button> : null),
     }] : []),
-  ], [can]); // eslint-disable-line react-hooks/exhaustive-deps
+  ];
 
   return (
     <>

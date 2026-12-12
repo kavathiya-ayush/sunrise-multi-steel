@@ -9,7 +9,15 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     if (!tokenStore.get()) return;
-    api.get('/auth/me').then(setUser).catch(() => tokenStore.clear()).finally(() => setLoading(false));
+    // Only a refused token logs the user out. If the server is restarting or the phone lost Wi-Fi,
+    // keep the token and try again, instead of making them type the password again.
+    let stop = false, timer;
+    const check = () => api.get('/auth/me').then((u) => { if (!stop) { setUser(u); setLoading(false); } }).catch((e) => {
+      if (stop) return;
+      if (e.status === 401 || e.status === 403) { tokenStore.clear(); setLoading(false); } else timer = setTimeout(check, 3000);
+    });
+    check();
+    return () => { stop = true; clearTimeout(timer); };
   }, []);
 
   const login = async (username, password) => {

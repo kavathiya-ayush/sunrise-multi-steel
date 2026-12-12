@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -118,7 +118,8 @@ export function BilletEntriesPage() {
     catch (err) { toast(err.message, 'bad'); }
   };
 
-  const columns = useMemo(() => {
+  // Built on every render so Cancel always reloads with the filters on screen.
+  const columns = (() => {
     const only = (type, key, fmt) => (e) => (e.entry_type === type
       ? <span className={e.status === 'CANCELLED' ? 'text-ink-3 line-through' : ''}>{fmt(e[key])}</span> : '');
     return [
@@ -138,7 +139,7 @@ export function BilletEntriesPage() {
         key: '_actions', label: '', render: (e) => (e.status === 'ACTIVE' ? <Button size="sm" variant="ghost" icon={Undo2} onClick={() => cancel(e)}>Cancel</Button> : null),
       }] : []),
     ];
-  }, [can]); // eslint-disable-line react-hooks/exhaustive-deps
+  })();
 
   const active = (sizes || []).filter((s) => s.is_active);
   return (
