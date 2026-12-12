@@ -33,6 +33,15 @@
       ],
       "port": 5080,
       "url": "http://localhost:5080"
+    },
+    {
+      "name": "api-testdb",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "-e",
+        "Object.assign(process.env,{DB_NAME:'steel_plant_test',DB_USER:process.env.DB_ROOT_USER||'root',DB_PASSWORD:'',UPLOAD_DIR:require('os').tmpdir()+'/spm-ui-uploads'});import('./server/src/index.js')"
+      ],
+      "port": 5000
     }
   ]
 }

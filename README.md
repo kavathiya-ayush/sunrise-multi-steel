@@ -106,7 +106,7 @@ Then open **http://localhost:5173** and log in. The client sends `/api` requests
    npm --prefix server run app:autostart
    ```
 
-   This adds "Sunrise Multi Steel MySQL" and "Sunrise Multi Steel app" to Windows Task Scheduler. The app writes its messages to `server/logs/app.log`. To undo: `npm --prefix server run app:autostart -- --remove`.
+   This adds "Sunrise Multi Steel MySQL" and "Sunrise Multi Steel app" to Windows Task Scheduler. The app writes its messages to `server/logs/app.log`. After an update (new code from GitHub), build the screens again and run `npm --prefix server run app:autostart -- --restart`. To undo auto-start: `npm --prefix server run app:autostart -- --remove`.
 
 3. Open **https://localhost:5443** on this computer. Phones use `https://<this computer's Wi-Fi address>:5443` (see below).
 
@@ -195,7 +195,8 @@ The tests use a separate database, `steel_plant_test`, which they recreate on ev
 - Adjustments keep the before and after balance and need an Admin or Manager approver.
 - The ledger and current stock agree.
 - Partial payments, overpayment refused, double-click protection, opening-balance payments, and payment cancellation.
-- Dashboard totals equal report totals, and every one of the 26 reports runs.
+- Dashboard totals equal report totals, and every one of the 28 reports runs.
+- Billets: billets out can never be more than the stock of that size (exact to the kilogram), billets that already went out can't be un-made, cancelled entries stop counting, and only a Manager or Admin cancels.
 - Labour salary: daily and monthly pay worked out exactly, advances cut once, one salary per person per month, workers kept out.
 - Expenses: duplicates and unlisted types refused, "Other expense" needs a note, only a Manager or Admin cancels, cancelled expenses never count.
 - Expense types: a worker adds a new type and uses it at once; only a Manager or Admin deactivates one, after which it is refused.
@@ -207,12 +208,13 @@ The tests use a separate database, `steel_plant_test`, which they recreate on ev
 
 ## 5. Menu
 
-The menu has eight entries. Related pages sit as tabs at the top of each one.
+The menu has nine entries. Related pages sit as tabs at the top of each one.
 
 | Menu | Tabs |
 |---|---|
 | Dashboard | — |
 | Stock | Current stock · Stock in and out · Adjustments · Stock ledger · Materials |
+| Billets | Billet stock · Made and out |
 | Purchases | Purchase bills · Suppliers |
 | Payments | Supplier dues · Pay supplier · Payment history |
 | Expenses | One list with **Add expense** and **Expense types** buttons |
@@ -262,6 +264,14 @@ Each role sees only the entries and tabs it may use. Every table has one **Downl
 - Wrong expenses are cancelled with a reason, never deleted, and stop counting in every total.
 - There is no profit figure: sales are not recorded in this software.
 
+**Billets:**
+
+- Billets are the plant's finished product. They are kept per **size** (for example 100 x 100 mm) in **MT and pieces**. Anyone can add a size under **Billets → Billet sizes**, with the billets of that size already in the yard as its opening stock.
+- **Billets made** adds stock. **Billets out** takes it away; only the date, size, weight and pieces are recorded (no party or vehicle). The form shows what is in the yard and the average kg per billet, so typing mistakes stand out.
+- Billet stock is never typed in: it is always opening + made − out, counting only entries that are not cancelled. Billets out can never be more than the stock of that size, in MT or in pieces.
+- Wrong entries are cancelled by a Manager or Admin, with a reason. A "made" entry can't be cancelled once those billets have gone out; cancel the "out" entry first. A size with billets in stock can't be hidden.
+- The dashboard shows billet stock, made today, out today and made this month. **Reports → Stock reports** has billets made and out day-wise and month-wise.
+
 **Labour salary:**
 
 - Each labourer is paid a **daily wage** or a **monthly salary**. At month end you type the days worked (half days allowed).
@@ -290,8 +300,8 @@ Each role sees only the entries and tabs it may use. Every table has one **Downl
 | Role | Can do |
 |---|---|
 | Admin | The owner. Everything, including users, categories, settings and cancelling purchases and payments |
-| Manager | Runs the plant: all stock work, suppliers, paying suppliers, expenses and all reports. Approves adjustments and cancels wrong stock entries and expenses. Pays labour salaries and advances |
-| Worker | Store and gate: goods received, stock out, return to store, adjustments (a Manager approves), materials, expenses, stock and purchase reports. Sees rates and values, but not supplier payments or labour salaries |
+| Manager | Runs the plant: all stock work, billets (and cancelling wrong billet entries), suppliers, paying suppliers, expenses and all reports. Approves adjustments and cancels wrong stock entries and expenses. Pays labour salaries and advances |
+| Worker | Store and gate: goods received, stock out, billets made and out, return to store, adjustments (a Manager approves), materials, expenses, stock and purchase reports. Sees rates and values, but not supplier payments or labour salaries |
 
 The server checks permissions on every API (`server/src/config/permissions.js`). The client reads the same list to hide menus.
 

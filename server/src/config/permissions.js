@@ -26,6 +26,10 @@ export const PERMISSIONS = {
   'payments.view':       BOSS,
   'payments.create':     BOSS,
   'payments.cancel':     ['ADMIN'],
+  'billets.view':        ALL,
+  'billets.create':      ALL,           // billets made and billets out; also adds a new size
+  'billets.cancel':      BOSS,
+  'billet_sizes.manage': BOSS,          // hide a size that is no longer made
   'expenses.view':       ALL,
   'expenses.create':     ALL,
   'expenses.cancel':     BOSS,

@@ -281,6 +281,22 @@ const REPORTS = {
     defaultSort: 'balance',
   },
 
+  // ---------- Billets (cancelled entries never count) ----------
+  'billet-daily': {
+    group: 'stock', title: 'Billets made and out, day-wise', filters: ['dates'],
+    columns: billetColumns(col('day', 'Date', 'date')),
+    sums: ['made_mt', 'made_pcs', 'out_mt', 'out_pcs'],
+    build: (q) => billetSql('e.entry_date', 'day', q),
+    defaultSort: 'day',
+  },
+  'billet-monthly': {
+    group: 'stock', title: 'Billets made and out, month-wise', filters: ['dates'],
+    columns: billetColumns(col('month', 'Month')),
+    sums: ['made_mt', 'made_pcs', 'out_mt', 'out_pcs'],
+    build: (q) => billetSql("DATE_FORMAT(e.entry_date, '%Y-%m')", 'month', q),
+    defaultSort: 'month',
+  },
+
   // ---------- Expenses (cancelled expenses never count) ----------
   'expense-type': {
     group: 'expense', title: 'Expense type-wise', filters: ['dates', 'expense_type', 'mode'],
@@ -319,6 +335,22 @@ const REPORTS = {
     defaultSort: 'expense_date',
   },
 };
+
+function billetColumns(first) {
+  return [first, col('size', 'Size'), col('made_mt', 'Made (MT)', 'qty'), col('made_pcs', 'Made (pcs)', 'count'),
+    col('out_mt', 'Out (MT)', 'qty'), col('out_pcs', 'Out (pcs)', 'count')];
+}
+function billetSql(period, as, q) {
+  const f = filters(dateRange('e.entry_date', q));
+  return [`SELECT ${period} AS ${as}, s.name AS size,
+      SUM(CASE WHEN e.entry_type = 'MADE' THEN e.weight_mt ELSE 0 END) AS made_mt,
+      SUM(CASE WHEN e.entry_type = 'MADE' THEN e.pieces ELSE 0 END) AS made_pcs,
+      SUM(CASE WHEN e.entry_type = 'OUT' THEN e.weight_mt ELSE 0 END) AS out_mt,
+      SUM(CASE WHEN e.entry_type = 'OUT' THEN e.pieces ELSE 0 END) AS out_pcs
+    FROM billet_entries e JOIN billet_sizes s ON s.id = e.size_id
+    WHERE e.status = 'ACTIVE' AND e.entry_type IN ('MADE', 'OUT') ${f.sql}
+    GROUP BY ${as}, s.name`, f.params];
+}
 
 function expenseFilters(q) {
   return filters([...dateRange('e.expense_date', q), ['e.expense_type = ?', q.expense_type], ['e.payment_mode = ?', q.payment_mode]]);

@@ -10,6 +10,8 @@ import * as payments from '../services/paymentService.js';
 import * as expenses from '../services/expenseService.js';
 import * as labour from '../services/labourService.js';
 import * as files from '../services/fileService.js';
+import * as billets from '../services/billetService.js';
+import { today as plantToday } from '../utils/http.js';
 import * as settings from '../services/settingsService.js';
 import * as backups from '../services/backupService.js';
 import { query as dbQuery } from '../config/db.js';
@@ -119,6 +121,15 @@ export const labourCtl = {
   advance: async (req, res) => res.status(201).json(await labour.giveAdvance(V.advanceSchema.parse(req.body), req.user)),
   salary: async (req, res) => res.status(201).json(await labour.paySalary(V.salarySchema.parse(req.body), req.user)),
   cancel: async (req, res) => res.json(await labour.cancelLabourPayment(id(req), reason(req), req.user)),
+};
+
+export const billetCtl = {
+  sizes: async (_req, res) => res.json(await billets.listSizes(plantToday())),
+  addSize: async (req, res) => res.status(201).json(await billets.createSize(V.billetSizeSchema.parse(req.body), req.user)),
+  setSizeActive: async (req, res) => res.json(await billets.setSizeActive(id(req), Boolean(req.body?.is_active), req.user)),
+  entries: async (req, res) => res.json(await billets.listEntries(req.query)),
+  create: async (req, res) => res.status(201).json(await billets.createEntry(V.billetEntrySchema.parse(req.body), req.user)),
+  cancel: async (req, res) => res.json(await billets.cancelEntry(id(req), reason(req), req.user)),
 };
 
 export const phoneCtl = {

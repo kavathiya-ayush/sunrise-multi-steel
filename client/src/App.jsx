@@ -9,6 +9,7 @@ import { LoginPage } from './pages/LoginPage';
 import { UsersPage } from './pages/UsersPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { BackupsPage } from './pages/BackupsPage';
+import { BilletEntriesPage, BilletStockPage } from './features/billets/BilletPages';
 import { PhonesPage } from './pages/PhonesPage';
 import { DashboardPage } from './features/dashboard/DashboardPage';
 import { MaterialsPage } from './features/stock/MaterialsPage';
@@ -72,6 +73,10 @@ export default function App() {
               </Route>
               <Route path="stock/inward" element={<OldStockLink type="IN" />} />
               <Route path="stock/outward" element={<OldStockLink type="OUT" />} />
+              <Route element={<Section id="billets" />}>
+                <Route path="billets" element={page('billets.view', <BilletStockPage />)} />
+                <Route path="billets/entries" element={page('billets.view', <BilletEntriesPage />)} />
+              </Route>
               <Route element={<Section id="purchases" />}>
                 <Route path="purchases" element={page('purchases.view', <PurchasesPage />)} />
                 <Route path="purchases/new" element={page('purchases.create', <PurchaseFormPage />)} />

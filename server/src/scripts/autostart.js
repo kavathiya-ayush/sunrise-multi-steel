@@ -1,5 +1,6 @@
 // Makes MySQL and the Sunrise app start by themselves, hidden, when you log in to this computer.
 //   npm run app:autostart              set it up (run once, after: npm --prefix client run build)
+//   npm run app:autostart -- --restart after an update, to load the new version
 //   npm run app:autostart -- --remove  undo it
 // Two tasks appear in Windows Task Scheduler: "Sunrise Multi Steel MySQL" and "Sunrise Multi Steel app".
 // If MySQL is already a Windows service (or XAMPP starts it), the MySQL task finds it running and stops.
@@ -15,6 +16,17 @@ const ps = (script) => execFileSync('powershell.exe', ['-NoProfile', '-NonIntera
 const q = (s) => `'${String(s).replace(/'/g, "''")}'`;
 
 if (process.platform !== 'win32') { console.log('This sets up Windows Task Scheduler only.'); process.exit(1); }
+
+// After an update (git pull + client build): stop the running app and start it again.
+if (process.argv.includes('--restart')) {
+  const port = Number(process.env.HTTPS_PORT || 5443);
+  ps(`Get-NetTCPConnection -LocalPort ${port} -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }
+Stop-ScheduledTask -TaskName ${q(APP)} -ErrorAction SilentlyContinue
+Start-Sleep -Seconds 1
+Start-ScheduledTask -TaskName ${q(APP)}`);
+  console.log('The app was restarted. Give it a few seconds.');
+  process.exit(0);
+}
 
 if (process.argv.includes('--remove')) {
   for (const n of [APP, DB]) ps(`Unregister-ScheduledTask -TaskName ${q(n)} -Confirm:$false -ErrorAction SilentlyContinue`);

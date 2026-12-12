@@ -79,5 +79,19 @@ export async function dashboard(user) {
     exp.labour_this_month = lab.paid_this_month;
     result.expenses = exp;
   }
+
+  if (can(user.role, 'billets.view')) {
+    const [b] = await query(`
+      SELECT COALESCE(SUM(CASE WHEN entry_type = 'OUT' THEN -weight_mt ELSE weight_mt END), 0) AS stock_mt,
+             COALESCE(SUM(CASE WHEN entry_type = 'OUT' THEN -pieces ELSE pieces END), 0) AS stock_pcs,
+             COALESCE(SUM(CASE WHEN entry_type = 'MADE' AND entry_date = ? THEN weight_mt END), 0) AS made_today_mt,
+             COALESCE(SUM(CASE WHEN entry_type = 'MADE' AND entry_date = ? THEN pieces END), 0) AS made_today_pcs,
+             COALESCE(SUM(CASE WHEN entry_type = 'OUT' AND entry_date = ? THEN weight_mt END), 0) AS out_today_mt,
+             COALESCE(SUM(CASE WHEN entry_type = 'OUT' AND entry_date = ? THEN pieces END), 0) AS out_today_pcs,
+             COALESCE(SUM(CASE WHEN entry_type = 'MADE' AND DATE_FORMAT(entry_date, '%Y-%m') = ? THEN weight_mt END), 0) AS made_month_mt,
+             COUNT(*) AS entries
+      FROM billet_entries WHERE status = 'ACTIVE'`, [t, t, t, t, month]);
+    result.billets = b;
+  }
   return result;
 }

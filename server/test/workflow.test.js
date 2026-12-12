@@ -247,7 +247,7 @@ test('purchase cancellation: blocked by payments, then by issued stock, else rev
 
 test('every report runs and pages', async () => {
   const catalog = await ok('GET', '/reports');
-  assert.equal(catalog.length, 26);
+  assert.equal(catalog.length, 28);
   for (const r of catalog) {
     const res = await ok('GET', `/reports/${r.key}?material_id=${ids.scrap}&from=2026-01-01&to=2026-12-31&pageSize=5&search=a`);
     assert.ok(Array.isArray(res.rows), r.key);
@@ -441,4 +441,42 @@ test('backup: the copy restores with every row, bill files are copied, old copie
   }
   assert.equal(await b.pruneOld(folder, 30), 3); // 10 files, newest 7 kept, 3 old ones removed
   assert.ok((await fs.readdir(folder)).includes(path.basename(dump.file)));
+});
+
+test('billets: made adds stock, out can never exceed it, cancels keep stock right, exact MT', async () => {
+  const day = (await ok('GET', '/dashboard')).today;
+  const size = await ok('POST', '/billets/sizes', { name: '100 x 100 mm', opening_weight_mt: '10.5', opening_pieces: 25, opening_entry_date: day }, 'store');
+  assert.equal((await api('POST', '/billets/sizes', { name: '100 X 100 MM' }, 'store')).status, 409);
+  assert.equal((await api('POST', '/billets/sizes', { name: '125 x 125 mm', opening_weight_mt: '5' }, 'store')).status, 400); // weight without pieces
+
+  const entry = (type, weight_mt, pieces, extra = {}) => ({ entry_type: type, entry_date: day, size_id: size.id, weight_mt, pieces, ...extra });
+  const requestId = randomUUID();
+  const made = await ok('POST', '/billets/entries', entry('MADE', '12.250', 30, { request_id: requestId }), 'store');
+  assert.equal((await ok('POST', '/billets/entries', entry('MADE', '12.250', 30, { request_id: requestId }), 'store')).duplicate, true);
+
+  // 10.5 + 12.25 = 22.75 exactly: sending out all of it works, one gram more does not
+  const out = await ok('POST', '/billets/entries', entry('OUT', '22.75', 55), 'store');
+  assert.equal((await api('POST', '/billets/entries', entry('OUT', '0.001', 1), 'store')).status, 400);
+  let [s] = (await ok('GET', '/billets/sizes', null, 'store')).filter((x) => x.id === size.id);
+  assert.equal(Number(s.stock_weight), 0);
+  assert.equal(Number(s.stock_pieces), 0);
+  assert.equal(Number(s.made_today_weight), 12.25);
+  assert.equal(Number(s.out_today_pieces), 55);
+
+  // Cancelling: workers can't; billets that already went out can't be un-made
+  assert.equal((await api('POST', `/billets/entries/${made.id}/cancel`, { reason: 'Wrong size entered' }, 'store')).status, 403);
+  assert.equal((await api('POST', `/billets/entries/${made.id}/cancel`, { reason: 'Wrong size entered' }, 'manager')).status, 400);
+  await ok('POST', `/billets/entries/${out.id}/cancel`, { reason: 'Truck did not leave' }, 'manager');
+  await ok('POST', `/billets/entries/${made.id}/cancel`, { reason: 'Entered twice by mistake' }, 'manager');
+  [s] = (await ok('GET', '/billets/sizes', null, 'store')).filter((x) => x.id === size.id);
+  assert.equal(s.stock_weight, '10.500');
+  assert.equal(Number(s.stock_pieces), 25);
+
+  // A size with stock can't be hidden; the list shows cancelled entries but totals skip them
+  assert.equal((await api('PUT', `/billets/sizes/${size.id}`, { is_active: false }, 'manager')).status, 400);
+  const list = await ok('GET', '/billets/entries?all=1', null, 'store');
+  assert.equal(list.rows.length, 3);
+  assert.equal(Number(list.totals.made_weight), 0);
+  assert.equal((await ok('GET', '/dashboard', null, 'store')).billets.stock_mt, '10.500');
+  await ok('GET', '/reports/billet-daily?all=1', null, 'store');
 });

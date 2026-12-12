@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { AlertTriangle, Banknote, PackageMinus, PackagePlus, Wallet } from 'lucide-react';
+import { AlertTriangle, Banknote, Layers, PackageMinus, PackagePlus, Wallet } from 'lucide-react';
 import { api } from '../../services/api';
 import { useAuth } from '../../hooks/useAuth';
 import { Button, Card, EmptyState, PageHeader, Spinner, Stat, StatusBadge } from '../../components/ui';
@@ -66,6 +66,7 @@ export function DashboardPage() {
       <PageHeader title="Dashboard" subtitle={date(d.today)}
         actions={<>
           {can('purchases.create') && <Button to="/purchases/new" variant="primary" icon={PackagePlus}>Goods received</Button>}
+          {can('billets.create') && <Button to="/billets?new=made" icon={Layers}>Billets made</Button>}
           {can('stock.move') && <Button to="/stock/entries?new=out" icon={PackageMinus}>Stock out</Button>}
           {can('expenses.create') && <Button to="/expenses?new=1" icon={Banknote}>Add expense</Button>}
           {can('payments.create') && <Button to="/payments/new" icon={Wallet}>Pay supplier</Button>}
@@ -85,6 +86,15 @@ export function DashboardPage() {
           <Stat label="Low stock items" value={count(s.low_stock_count)} tone={s.low_stock_count ? 'bad' : 'good'} note="At or below minimum. Click to see" />
         </Link>
       </div>
+
+      {d.billets && (
+        <Link to="/billets" className="mt-3 grid grid-cols-2 gap-3 rounded-xl xl:grid-cols-4">
+          <Stat label="Billet stock" value={`${qty(d.billets.stock_mt)} MT`} note={`${count(d.billets.stock_pcs)} pcs in the yard`} />
+          <Stat label="Billets made today" value={`${qty(d.billets.made_today_mt)} MT`} note={`${count(d.billets.made_today_pcs)} pcs`} />
+          <Stat label="Billets out today" value={`${qty(d.billets.out_today_mt)} MT`} note={`${count(d.billets.out_today_pcs)} pcs`} />
+          <Stat label="Billets made this month" value={`${qty(d.billets.made_month_mt)} MT`} note="Click for stock by size" />
+        </Link>
+      )}
       {(p || e) && (
         <div className="mt-3 grid grid-cols-2 gap-3 xl:grid-cols-4">
           {p && <Stat label="Supplier dues" value={money(p.outstanding)} tone={Number(p.outstanding) > 0 ? 'bad' : 'good'} note="Still to pay suppliers" />}

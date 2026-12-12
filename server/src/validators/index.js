@@ -149,6 +149,26 @@ export const expenseSchema = z.object({
   request_id: requestId,
 });
 
+const pieces = z.coerce.number({ message: 'Enter the number of pieces' }).int('Pieces must be a whole number').positive('Pieces must be more than zero').max(10000000);
+
+export const billetSizeSchema = z.object({
+  name: text(40).min(2, 'Enter the size, for example 100 x 100 mm'),
+  opening_weight_mt: decimal(3, 'Weight').optional().or(z.literal('')).transform((v) => v || null),
+  opening_pieces: z.union([z.literal(''), z.null(), pieces]).optional().transform((v) => v || null),
+  opening_entry_date: date.optional(),
+  is_active: z.boolean().optional(),
+}).refine((d) => !(d.opening_weight_mt || d.opening_pieces) || d.opening_entry_date, { message: 'Choose the date of the count', path: ['opening_entry_date'] });
+
+export const billetEntrySchema = z.object({
+  entry_type: z.enum(['MADE', 'OUT'], { message: 'Choose made or out' }),
+  entry_date: date,
+  size_id: id,
+  weight_mt: positive(3, 'Weight'),
+  pieces,
+  note: optText(300),
+  request_id: requestId,
+});
+
 export const labourerSchema = z.object({
   name: text(100).min(2, 'Enter the name'),
   phone: optText(30),

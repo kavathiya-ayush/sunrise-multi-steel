@@ -1,5 +1,5 @@
 import { NavLink, Outlet, useLocation } from 'react-router';
-import { Warehouse, ReceiptText, Wallet, Banknote, HandCoins, BarChart3, Settings } from 'lucide-react';
+import { Warehouse, ReceiptText, Wallet, Banknote, HandCoins, BarChart3, Settings, Layers } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { cx } from '../components/ui';
 
@@ -14,6 +14,10 @@ export const SECTIONS = [
     { to: '/stock/adjustments', label: 'Adjustments', perm: 'stock.view' },
     { to: '/stock/ledger', label: 'Stock ledger', perm: 'stock.view' },
     { to: '/materials', label: 'Materials', perm: 'stock.view' },
+  ] },
+  { key: 'billets', label: 'Billets', icon: Layers, tabs: [
+    { to: '/billets', label: 'Billet stock', perm: 'billets.view' },
+    { to: '/billets/entries', label: 'Made and out', perm: 'billets.view' },
   ] },
   { key: 'purchases', label: 'Purchases', icon: ReceiptText, tabs: [
     { to: '/purchases', label: 'Purchase bills', perm: 'purchases.view' },

@@ -6,7 +6,7 @@ CREATE DATABASE IF NOT EXISTS steel_plant CHARACTER SET utf8mb4 COLLATE utf8mb4_
 USE steel_plant;
 
 SET FOREIGN_KEY_CHECKS = 0;
-DROP TABLE IF EXISTS backup_runs, audit_logs, purchase_files, labour_payments, labourers, expenses, expense_types, payment_allocations, payments, supplier_opening_balances,
+DROP TABLE IF EXISTS billet_entries, billet_sizes, backup_runs, audit_logs, purchase_files, labour_payments, labourers, expenses, expense_types, payment_allocations, payments, supplier_opening_balances,
   stock_adjustments, stock_transactions, purchase_items, purchases, suppliers, materials,
   material_categories, doc_sequences, company_settings, users;
 SET FOREIGN_KEY_CHECKS = 1;
@@ -266,6 +266,39 @@ CREATE TABLE payment_allocations (
   FOREIGN KEY (purchase_id) REFERENCES purchases(id),
   FOREIGN KEY (opening_balance_id) REFERENCES supplier_opening_balances(id),
   INDEX idx_alloc_purchase (purchase_id)
+);
+
+-- Billets: the plant's finished product, kept per size in MT and pieces.
+CREATE TABLE billet_sizes (
+  id          INT AUTO_INCREMENT PRIMARY KEY,
+  name        VARCHAR(40) NOT NULL UNIQUE,   -- e.g. 100 x 100 mm
+  is_active   TINYINT(1) NOT NULL DEFAULT 1,
+  created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Every billet movement. Stock of a size = OPENING + MADE - OUT, counting ACTIVE rows only.
+CREATE TABLE billet_entries (
+  id             INT AUTO_INCREMENT PRIMARY KEY,
+  entry_no       VARCHAR(30) NOT NULL UNIQUE,
+  entry_type     ENUM('OPENING','MADE','OUT') NOT NULL,
+  entry_date     DATE NOT NULL,
+  size_id        INT NOT NULL,
+  weight_mt      DECIMAL(14,3) NOT NULL,
+  pieces         INT NOT NULL,
+  note           VARCHAR(300) NULL,
+  status         ENUM('ACTIVE','CANCELLED') NOT NULL DEFAULT 'ACTIVE',
+  request_id     CHAR(36) NULL UNIQUE,
+  created_by     INT NOT NULL,
+  created_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  cancelled_by   INT NULL,
+  cancelled_at   DATETIME NULL,
+  cancel_reason  VARCHAR(300) NULL,
+  CHECK (weight_mt > 0 AND pieces > 0),
+  FOREIGN KEY (size_id) REFERENCES billet_sizes(id),
+  FOREIGN KEY (created_by) REFERENCES users(id),
+  FOREIGN KEY (cancelled_by) REFERENCES users(id),
+  INDEX idx_billet_entries_date (entry_date),
+  INDEX idx_billet_entries_size (size_id, status)
 );
 
 -- One row per backup run (npm run backup). Shown in Settings > Backups.

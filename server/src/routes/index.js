@@ -2,7 +2,7 @@ import express, { Router } from 'express';
 import { UPLOAD_TYPES, MAX_FILE_BYTES } from '../services/fileService.js';
 import { authenticate, allow } from '../middleware/auth.js';
 import {
-  auth, userCtl, materialCtl, stockCtl, supplierCtl, purchaseCtl, paymentCtl, expenseCtl, labourCtl, settingsCtl, dashboardCtl, reportCtl, backupCtl, phoneCtl,
+  auth, userCtl, materialCtl, stockCtl, supplierCtl, purchaseCtl, paymentCtl, expenseCtl, labourCtl, settingsCtl, dashboardCtl, reportCtl, backupCtl, phoneCtl, billetCtl,
 } from '../controllers/index.js';
 
 const r = Router();
@@ -64,6 +64,12 @@ r.get('/payments/:id', allow('payments.view'), paymentCtl.get);
 r.post('/payments', allow('payments.create'), paymentCtl.create);
 r.post('/payments/:id/cancel', allow('payments.cancel'), paymentCtl.cancel);
 
+r.get('/billets/sizes', allow('billets.view'), billetCtl.sizes);
+r.post('/billets/sizes', allow('billets.create'), billetCtl.addSize);
+r.put('/billets/sizes/:id', allow('billet_sizes.manage'), billetCtl.setSizeActive);
+r.get('/billets/entries', allow('billets.view'), billetCtl.entries);
+r.post('/billets/entries', allow('billets.create'), billetCtl.create);
+r.post('/billets/entries/:id/cancel', allow('billets.cancel'), billetCtl.cancel);
 r.get('/expense-types', allow('expenses.view'), expenseCtl.types);
 r.post('/expense-types', allow('expenses.create'), expenseCtl.addType);
 r.put('/expense-types/:id', allow('expense_types.manage'), expenseCtl.setTypeActive);
