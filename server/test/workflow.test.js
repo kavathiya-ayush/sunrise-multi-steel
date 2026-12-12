@@ -510,3 +510,13 @@ test('review fixes: re-enter a cancelled invoice, real dates only, workers never
   for (let i = 0; i < 5; i++) assert.equal((await api('POST', '/auth/login', { username: 'lockme', password: 'nope' }, null)).status, 401);
   assert.equal((await api('POST', '/auth/login', { username: 'lockme', password: 'nope' }, null)).status, 429);
 });
+
+test('list totals skip cancelled purchases and cancelled stock entries', async () => {
+  const purchases = await ok('GET', '/purchases?all=1');
+  const counted = purchases.rows.filter((p) => p.status !== 'CANCELLED').reduce((a, p) => a + Number(p.grand_total), 0);
+  assert.equal(Number(purchases.totals.grand_total), counted);
+  assert.ok(purchases.rows.some((p) => p.status === 'CANCELLED'));
+  const entries = await ok('GET', '/stock/entries?all=1');
+  const out = entries.rows.filter((t) => t.status === 'ACTIVE').reduce((a, t) => a + Number(t.value_out), 0);
+  assert.equal(Number(entries.totals.value_out).toFixed(2), out.toFixed(2));
+});

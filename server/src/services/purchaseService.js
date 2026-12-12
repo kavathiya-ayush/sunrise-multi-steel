@@ -98,13 +98,16 @@ export async function cancelPurchase(id, reason, user) {
   });
 }
 
-export function listPurchases(q) {
+export async function listPurchases(q) {
   const f = filters([
     ['p.purchase_date >= ?', q.from], ['p.purchase_date <= ?', q.to], ['p.supplier_id = ?', q.supplier_id], ['p.status = ?', q.status],
   ]);
-  return queryPage(`
+  const res = await queryPage(`
     SELECT p.id, p.purchase_no, p.purchase_date, p.supplier_id, s.name AS supplier_name, p.supplier_invoice_no,
            p.grand_total, p.amount_paid, p.grand_total - p.amount_paid AS balance, p.status,
+           CASE WHEN p.status <> 'CANCELLED' THEN p.grand_total ELSE 0 END AS counted_total,
+           CASE WHEN p.status <> 'CANCELLED' THEN p.amount_paid ELSE 0 END AS counted_paid,
+           CASE WHEN p.status <> 'CANCELLED' THEN p.grand_total - p.amount_paid ELSE 0 END AS counted_balance,
            (SELECT COUNT(*) FROM purchase_items i WHERE i.purchase_id = p.id) AS item_count,
            (SELECT COUNT(*) FROM purchase_files pf WHERE pf.purchase_id = p.id) AS file_count,
            u.name AS created_by_name, p.created_at
@@ -112,9 +115,12 @@ export function listPurchases(q) {
     WHERE 1 = 1 ${f.sql}`, f.params, q, {
     sortable: ['purchase_date', 'purchase_no', 'supplier_name', 'grand_total', 'balance', 'created_at'],
     search: ['purchase_no', 'supplier_name', 'supplier_invoice_no'],
-    sums: ['grand_total', 'amount_paid', 'balance'],
+    sums: ['counted_total', 'counted_paid', 'counted_balance'],
     defaultSort: 'created_at',
   });
+  // Cancelled bills stay listed but never count in the totals.
+  const t = res.totals;
+  return { ...res, totals: { grand_total: t.counted_total, amount_paid: t.counted_paid, balance: t.counted_balance } };
 }
 
 export async function getPurchase(id) {

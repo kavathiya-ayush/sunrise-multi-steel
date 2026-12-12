@@ -76,8 +76,8 @@ export function Section({ id }) {
             const on = current?.to === t.to;
             return (
               <NavLink key={t.to} to={t.to} end aria-current={on ? 'page' : undefined}
-                className={cx('shrink-0 border-b-2 px-3.5 py-2.5 text-sm whitespace-nowrap transition-colors',
-                  on ? 'border-accent font-medium text-ink' : 'border-transparent text-ink-2 hover:text-ink')}>
+                className={cx('shrink-0 border-b-2 px-3.5 py-2.5 pointer-coarse:py-3.5 text-sm whitespace-nowrap transition-colors',
+                  on ? 'border-accent font-[600] text-ink' : 'border-transparent text-ink-2 hover:text-ink')}>
                 {t.label}
               </NavLink>
             );

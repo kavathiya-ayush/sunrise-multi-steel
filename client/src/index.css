@@ -1,44 +1,60 @@
-@import "@fontsource/ibm-plex-sans/400.css";
-@import "@fontsource/ibm-plex-sans/500.css";
-@import "@fontsource/ibm-plex-sans/600.css";
-@import "@fontsource/ibm-plex-mono/400.css";
-@import "@fontsource/ibm-plex-mono/500.css";
+@import "@fontsource-variable/archivo/wdth.css";
 @import "tailwindcss";
 
-/* One neutral ramp, one accent, semantic colors only for meaning. */
+/*
+  "The Yard". One family, Archivo, whose width axis is the voice:
+    normal width   body text
+    condensed      headings and tonnage (.display)
+    expanded       document numbers (.font-mono), like numbers stencilled on a billet
+  Colour is cold steel everywhere, except the heat scale: the colours of steel at casting
+  temperature, used only for billets made today and the active menu strip.
+*/
 @theme {
-  --font-sans: "IBM Plex Sans", system-ui, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --font-sans: "Archivo Variable", "Archivo", system-ui, sans-serif;
+  --font-mono: "Archivo Variable", "Archivo", system-ui, sans-serif;
 
-  --color-page: #f4f5f7;
-  --color-card: #ffffff;
-  --color-raised: #eef0f3;
-  --color-ink: #151a23;
-  --color-ink-2: #4a5363;
-  --color-ink-3: #687184;
-  --color-line: rgb(21 26 35 / 0.09);
-  --color-line-strong: rgb(21 26 35 / 0.16);
+  --color-page: #e6eaed;          /* cold-rolled sheet */
+  --color-card: #ffffff;          /* plate */
+  --color-raised: #eef1f3;
+  --color-ink: #1f272b;           /* mill scale */
+  --color-ink-2: #4c585f;         /* slag */
+  --color-ink-3: #5b676e;         /* 4.8:1 even on the page grey */
+  --color-line: rgb(31 39 43 / 0.11);
+  --color-line-strong: rgb(31 39 43 / 0.2);
 
-  /* Sidebar: the charcoal grey of the Sunrise logo */
-  --color-navy: #262b2d;
-  --color-navy-2: #353b3e;
-  --color-navy-text: #eceeef;
-  --color-navy-muted: #a4abad;
+  /* Sidebar: mill scale, the blue-black skin on hot-rolled steel */
+  --color-navy: #1f272b;
+  --color-navy-2: #2c363b;
+  --color-navy-text: #e9eef0;
+  --color-navy-muted: #9aa7ae;
 
-  /* The Sunrise logo orange. Buttons carry dark text (white on this orange is hard to read);
-     accent-ink is the darker orange for links and text on white. */
+  /* Furnace orange, from the Sunrise logo. Buttons carry dark text. */
   --color-accent: #f39200;
   --color-accent-hover: #e08600;
-  --color-accent-soft: #fff4e0;
-  --color-accent-ink: #a35a00;
+  --color-accent-soft: #fff1dc;
+  --color-accent-ink: #9a5500;
   --color-brand-yellow: #f8c800;
 
-  --color-good: #15803d;
-  --color-good-soft: #ecf7f0;
-  --color-bad: #c81e1e;
-  --color-bad-soft: #fdeeee;
-  --color-warn: #a15c07;
-  --color-warn-soft: #fdf5e6;
+  /* The heat scale: steel at ~900 °C, ~1100 °C, ~1300 °C and ~1500 °C */
+  --color-heat-cherry: #a3241b;
+  --color-heat-orange: #f37a00;
+  --color-heat-straw: #ffc94a;
+  --color-heat-white: #fff3d1;
+  /* Cold billet: mill-scale grey */
+  --color-cold: #59656b;
+  --color-cold-2: #3f494e;
+
+  --color-good: #1d7a43;
+  --color-good-soft: #e5f3ea;
+  --color-bad: #b4231a;
+  --color-bad-soft: #fbeceb;
+  --color-warn: #965400;
+  --color-warn-soft: #fdf2e0;
+
+  /* Plates, not pillows: radius follows hierarchy (dialog > panel > control > tag). */
+  --radius-xl: 6px;
+  --radius-lg: 4px;
+  --radius-md: 3px;
 
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -46,12 +62,45 @@
 html { font-size: 15px; }
 body {
   @apply bg-page text-ink font-sans antialiased;
+  font-optical-sizing: auto;
 }
+h1, h2, h3, .display { font-stretch: 72%; font-weight: 680; letter-spacing: 0.005em; }
 .num { font-variant-numeric: tabular-nums; }
+/* Document numbers: expanded width, like a heat number stencilled on a billet end. */
+.font-mono { font-stretch: 118%; font-variant-numeric: tabular-nums; letter-spacing: 0.01em; }
 :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
 
 @keyframes rise { from { opacity: 0; transform: translateY(4px); } }
 .rise { animation: rise 180ms var(--ease-out); }
+
+/* ---------- The yard: billet ends ---------- */
+.billet {
+  aspect-ratio: 1;
+  border-radius: 1px;
+  background:
+    linear-gradient(135deg, rgb(255 255 255 / 0.10), transparent 45%),
+    var(--color-cold);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.25);
+}
+.billet-hot {
+  /* hottest at the core, still orange at the edge so the end reads as a square, cherry only in the corners */
+  background: radial-gradient(farthest-corner at 50% 50%, var(--color-heat-white) 0%, var(--color-heat-straw) 26%, var(--color-heat-orange) 68%, var(--color-heat-cherry) 100%);
+  box-shadow: 0 0 5px rgb(243 122 0 / 0.5), inset 0 0 0 1px rgb(255 196 110 / 0.55);
+}
+.billet-gone { background: transparent; box-shadow: inset 0 0 0 1px currentColor; opacity: 0.35; }
+/* The one moment of motion: billets cast today arrive white-hot and cool to orange. */
+@keyframes cool {
+  0%   { filter: brightness(1.9) saturate(0.6); transform: scale(0.6); }
+  60%  { filter: brightness(1.25); transform: scale(1); }
+  100% { filter: none; }
+}
+.billet-hot { animation: cool 1100ms var(--ease-out) both; animation-delay: calc(var(--i, 0) * 18ms); }
+/* The heat strip: the active menu item glows like a bar leaving the caster. */
+.heat-strip { background: linear-gradient(180deg, var(--color-heat-white), var(--color-heat-straw) 25%, var(--color-heat-orange) 60%, var(--color-heat-cherry)); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
 
 @media print {
   .no-print { display: none !important; }

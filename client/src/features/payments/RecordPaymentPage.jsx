@@ -119,7 +119,7 @@ export function RecordPaymentPage() {
                       <tr key={r.key} className="border-b border-line align-top last:border-0">
                         <td className="px-5 py-3">
                           <p className="font-medium">{r.label} {r.status && <StatusBadge value={r.status} />}</p>
-                          <p className="text-[12px] text-ink-3">{r.no && <><DocNo>{r.no}</DocNo> · </>}{r.sub}</p>
+                          <p className="text-[12px] text-ink-3">{r.no && <><DocNo>{r.no}</DocNo>, </>}{r.sub}</p>
                         </td>
                         <td className="num px-3 pt-4 text-right">{money(r.total)}</td>
                         <td className="num px-3 pt-4 text-right">{money(r.paid)}</td>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
-import { LayoutDashboard, LogOut, Menu, X, KeyRound } from 'lucide-react';
+import { LayoutDashboard, LogOut, Menu, X, KeyRound, Ellipsis } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { useSettings } from '../hooks/useSettings';
 import { ROLE_LABEL } from '../utils/format';
@@ -11,9 +11,11 @@ import { SECTIONS, activeTab } from './sections';
 function NavItem({ to, label, icon: Icon, active }) {
   return (
     <NavLink to={to} aria-current={active ? 'page' : undefined}
-      className={cx('flex h-10 items-center gap-3 rounded-lg px-3 text-[15px] transition-colors',
-        active ? 'bg-navy-2 text-white shadow-[inset_0_0_0_1px_rgb(255_255_255/0.06)]' : 'text-navy-muted hover:bg-navy-2/60 hover:text-navy-text')}>
-      <Icon size={18} strokeWidth={1.6} className={active ? 'text-[#f8b400]' : ''} />
+      className={cx('relative flex h-10 items-center gap-3 rounded-lg px-3 text-[15px] transition-colors',
+        active ? 'bg-navy-2 font-[560] text-white' : 'text-navy-muted hover:bg-navy-2/60 hover:text-navy-text')}>
+      {/* the heat strip: the open section glows like a bar leaving the caster */}
+      {active && <span aria-hidden className="heat-strip absolute inset-y-1.5 -left-3 w-[3px] rounded-r-sm" />}
+      <Icon size={18} strokeWidth={1.6} className={active ? 'text-heat-straw' : ''} />
       <span className="truncate">{label}</span>
     </NavLink>
   );
@@ -29,6 +31,12 @@ export function AppLayout() {
   useEffect(() => setOpen(false), [location.pathname]);
 
   const current = activeTab(location.pathname)?.section.key;
+  // Phones: the places a worker goes most sit under the thumb; everything else is under More.
+  const firstTab = (key) => { const s = SECTIONS.find((x) => x.key === key); const t = s?.tabs.find((x) => !x.perm || can(x.perm)); return t && { ...s, to: t.to }; };
+  const thumb = [
+    can('dashboard.view') && { key: 'home', label: 'Home', icon: LayoutDashboard, to: '/' },
+    firstTab('billets'), firstTab('stock'), firstTab('purchases'),
+  ].filter(Boolean);
   const doLogout = () => { logout(); navigate('/login'); };
 
   const sidebar = (
@@ -36,8 +44,8 @@ export function AppLayout() {
       <div className="flex items-center gap-3 px-5 pt-5 pb-3">
         <img src="/logo-mark.png" alt="" className="size-10 shrink-0" />
         <div className="min-w-0 leading-tight">
-          <p className="text-[15px] font-semibold tracking-wide text-white">SUNRISE</p>
-          <p className="text-[12px] text-navy-muted">Multi Steel Pvt. Ltd.</p>
+          <p className="display text-[20px] leading-none text-white">Sunrise</p>
+          <p className="mt-1 text-[12px] text-navy-muted">Multi Steel Pvt. Ltd.</p>
         </div>
       </div>
       <nav className="flex flex-1 flex-col gap-1 overflow-y-auto px-3 pt-4 pb-4">
@@ -69,16 +77,32 @@ export function AppLayout() {
         <div className="fixed inset-0 z-40 lg:hidden no-print">
           <div className="absolute inset-0 bg-[#0b1220]/50" onClick={() => setOpen(false)} />
           <aside className="rise absolute inset-y-0 left-0 w-72">{sidebar}</aside>
-          <button onClick={() => setOpen(false)} className="absolute top-4 left-[300px] rounded-md bg-card p-2" aria-label="Close menu"><X size={18} /></button>
+          <button onClick={() => setOpen(false)} className="absolute top-4 left-[300px] flex size-12 items-center justify-center rounded-md bg-card" aria-label="Close menu"><X size={18} /></button>
         </div>
       )}
       <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-line bg-card px-4 lg:hidden no-print">
-        <button onClick={() => setOpen(true)} className="rounded-md p-2 hover:bg-raised" aria-label="Open menu"><Menu size={20} /></button>
+        <button onClick={() => setOpen(true)} className="flex size-12 items-center justify-center rounded-md hover:bg-raised" aria-label="Open menu"><Menu size={20} /></button>
         <img src="/logo-mark.png" alt="" className="size-7" /><span className="font-medium">{settings?.company_name || 'Sunrise Multi Steel'}</span>
       </header>
-      <main className="mx-auto max-w-[1480px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+      <main className="mx-auto max-w-[1480px] px-4 pt-6 pb-24 sm:px-6 lg:px-8 lg:py-8">
         <Outlet />
       </main>
+      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-20 grid border-t border-white/10 bg-navy pb-[env(safe-area-inset-bottom)] text-navy-muted lg:hidden no-print"
+        style={{ gridTemplateColumns: `repeat(${thumb.length + 1}, minmax(0, 1fr))` }}>
+        {thumb.map((t) => {
+          const on = t.key === 'home' ? location.pathname === '/' : current === t.key;
+          return (
+            <NavLink key={t.key} to={t.to} aria-current={on ? 'page' : undefined}
+              className={cx('relative flex h-16 flex-col items-center justify-center gap-1 text-[12px]', on && 'text-white')}>
+              {on && <span aria-hidden className="heat-strip absolute inset-x-5 top-0 h-[3px] rounded-b-sm" style={{ background: 'linear-gradient(90deg, var(--color-heat-cherry), var(--color-heat-orange), var(--color-heat-straw), var(--color-heat-orange), var(--color-heat-cherry))' }} />}
+              <t.icon size={21} strokeWidth={1.6} className={on ? 'text-heat-straw' : ''} />{t.label}
+            </NavLink>
+          );
+        })}
+        <button onClick={() => setOpen(true)} className="flex h-16 flex-col items-center justify-center gap-1 text-[12px]">
+          <Ellipsis size={21} strokeWidth={1.6} />More
+        </button>
+      </nav>
       <ChangePasswordModal open={pwOpen} onClose={() => setPwOpen(false)} />
     </div>
   );

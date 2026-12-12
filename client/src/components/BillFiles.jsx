@@ -270,7 +270,7 @@ function SavedThumb({ purchaseId, file, onOpen, onRemove }) {
         {isImage && url ? <img src={url} alt={file.file_name} className="h-full w-full object-cover" /> : <FileText size={36} className="text-ink-3" />}
       </button>
       <p className="mt-1 truncate text-[12px] text-ink-2" title={file.file_name}>{file.file_name}</p>
-      <p className="text-[11px] text-ink-3">{sizeText(file.size_bytes)} · {file.uploaded_by}</p>
+      <p className="text-[11px] text-ink-3">{sizeText(file.size_bytes)}, added by {file.uploaded_by}</p>
       {onRemove && (
         <button type="button" onClick={() => onRemove(file)} aria-label={`Remove ${file.file_name}`}
           className="absolute -top-2 -right-2 rounded-full border border-line bg-card p-1 text-ink-2 shadow-sm hover:text-bad"><X size={14} /></button>

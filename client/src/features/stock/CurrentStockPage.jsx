@@ -23,7 +23,7 @@ function CategoryTiles({ categories, active, onPick }) {
             <span className="block truncate text-[12px] font-medium text-ink-2" title={c.name}>{c.name}</span>
             <span className="num mt-1 block text-[15px] font-medium">{money(c.stock_value)}</span>
             <span className="mt-0.5 block text-[12px] text-ink-3">
-              {count(c.material_count)} items{low > 0 && <> · <span className="text-warn">{low} low</span></>}
+              {count(c.material_count)} items{low > 0 && <>, <span className="text-warn">{low} low</span></>}
             </span>
           </button>
         );

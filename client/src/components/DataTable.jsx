@@ -53,7 +53,7 @@ export function DataTable({ list, columns, filters, title, subtitle, emptyText =
         )}
       </div>
 
-      {title && <div className="hidden px-1 pb-3 print:block"><p className="text-lg font-medium">{settings?.company_name}</p><p>{title}{subtitle ? ` · ${subtitle}` : ''}</p></div>}
+      {title && <div className="hidden px-1 pb-3 print:block"><p className="text-lg font-medium">{settings?.company_name}</p><p>{title}{subtitle ? `, ${subtitle}` : ''}</p></div>}
 
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
@@ -78,7 +78,9 @@ export function DataTable({ list, columns, filters, title, subtitle, emptyText =
           <tbody>
             {!loading && rows.map((r, i) => (
               <tr key={r.id ?? i} onClick={onRowClick ? () => onRowClick(r) : undefined}
-                className={cx('border-b border-line last:border-0', onRowClick && 'cursor-pointer hover:bg-raised/60')}>
+                tabIndex={onRowClick ? 0 : undefined}
+                onKeyDown={onRowClick ? (e) => { if (e.key === 'Enter' && e.target === e.currentTarget) onRowClick(r); } : undefined}
+                className={cx('border-b border-line last:border-0', onRowClick && 'cursor-pointer hover:bg-raised/60 focus-visible:bg-accent-soft focus-visible:outline-offset-[-2px]')}>
                 {columns.map((c) => (
                   <td key={c.key} className={cx('h-11 px-4 py-2', RIGHT.includes(c.type) && 'num text-right whitespace-nowrap', c.type === 'date' && 'whitespace-nowrap', c.className)}>
                     {c.render ? c.render(r) : c.type === 'status' ? <StatusBadge value={r[c.key]} /> : cellText(c, r)}

@@ -11,7 +11,7 @@ export function DocumentSheet({ title, number, stamp, children }) {
           <div>
             <p className="text-lg font-medium">{s?.company_name}</p>
             {s?.address && <p className="max-w-sm text-[13px] whitespace-pre-line text-ink-2">{s.address}</p>}
-            <p className="text-[13px] text-ink-2">{[s?.phone, s?.email].filter(Boolean).join(' · ')}</p>
+            <p className="text-[13px] text-ink-2">{[s?.phone, s?.email].filter(Boolean).join(', ')}</p>
             {s?.gst_number && <p className="font-mono text-[13px] text-ink-2">GSTIN {s.gst_number}</p>}
           </div>
         </div>

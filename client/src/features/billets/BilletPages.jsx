@@ -12,10 +12,11 @@ import { DataTable } from '../../components/DataTable';
 import { DateRange, SelectFilter } from '../../components/filters';
 import { Badge, Button, Card, EmptyState, Field, Input, Modal, PageHeader, Select, Spinner, Stat } from '../../components/ui';
 import { decimalStr, newRequestId, showServerError } from '../../utils/forms';
+import { BilletStack, YardKey, stackLabel, yardScale } from '../../components/Yard';
 import { count, date, qty, today } from '../../utils/format';
 
 const mt = (v) => `${qty(v)} MT`;
-const pcs = (v) => `${count(v)} pcs`;
+const pcs = (v) => `${count(v)} billets`;
 const TYPE = {
   MADE: { label: 'Made', tone: 'good' },
   OUT: { label: 'Out', tone: 'accent' },
@@ -49,6 +50,7 @@ export function BilletStockPage() {
   const [sizesOpen, setSizesOpen] = useState(false);
   if (!sizes) return <Spinner />;
   const active = sizes.filter((s) => s.is_active);
+  const scale = yardScale(Math.max(1, ...active.map((s) => Number(s.stock_pieces) + Number(s.out_today_pieces))));
 
   return (
     <div className="rise">
@@ -73,21 +75,31 @@ export function BilletStockPage() {
             <Stat label="This month" value={`${qty(sumBy(active, 'made_month_weight'))} MT made`} note={`${qty(sumBy(active, 'out_month_weight'))} MT out`} />
           </div>
 
-          <h2 className="mt-6 mb-3 font-medium">Stock by size</h2>
+          <div className="mt-6 mb-3 flex flex-wrap items-end justify-between gap-3">
+            <h2 className="text-[22px]">Stock by size</h2>
+            <YardKey scale={scale} />
+          </div>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {active.map((s) => {
               const avg = Number(s.stock_pieces) > 0 ? (Number(s.stock_weight) * 1000) / Number(s.stock_pieces) : null;
               return (
                 <Card key={s.id}>
                   <div className="flex items-start justify-between gap-3">
-                    <p className="font-medium">{s.name}</p>
-                    {avg != null && <span className="text-[12px] text-ink-3">≈ {Math.round(avg)} kg each</span>}
+                    <div>
+                      <h3 className="text-[20px] leading-tight">{s.name}</h3>
+                      {avg != null && <p className="text-[13px] text-ink-3">About {Math.round(avg)} kg a billet</p>}
+                    </div>
+                    <div className="text-right">
+                      <p className="display num text-[30px] leading-none">{qty(s.stock_weight)}<span className="ml-1 text-[16px] text-ink-3">MT</span></p>
+                      <p className="num mt-1 text-[13px] text-ink-2">{count(s.stock_pieces)} billets</p>
+                    </div>
                   </div>
-                  <p className="num mt-2 text-[26px] leading-tight font-medium">{mt(s.stock_weight)}</p>
-                  <p className="num text-sm text-ink-2">{pcs(s.stock_pieces)} in the yard</p>
-                  <dl className="mt-4 grid grid-cols-2 gap-2 border-t border-line pt-3 text-[13px]">
-                    <div><dt className="text-ink-3">Made today</dt><dd className="num">{qty(s.made_today_weight)} MT · {count(s.made_today_pieces)}</dd></div>
-                    <div><dt className="text-ink-3">Out today</dt><dd className="num">{qty(s.out_today_weight)} MT · {count(s.out_today_pieces)}</dd></div>
+                  <div className="mt-4 min-h-12 rounded-lg bg-raised p-3">
+                    <BilletStack stock={s.stock_pieces} madeToday={s.made_today_pieces} outToday={s.out_today_pieces} scale={scale} label={stackLabel(s)} />
+                  </div>
+                  <dl className="mt-4 grid grid-cols-2 gap-2 text-[13px]">
+                    <div><dt className="text-ink-3">Made today</dt><dd className="num">{qty(s.made_today_weight)} MT, {count(s.made_today_pieces)} billets</dd></div>
+                    <div><dt className="text-ink-3">Went out today</dt><dd className="num">{qty(s.out_today_weight)} MT, {count(s.out_today_pieces)} billets</dd></div>
                   </dl>
                 </Card>
               );
@@ -266,7 +278,7 @@ function BilletSizesModal({ sizes, onClose, onChanged }) {
           {sizes.map((s) => (
             <li key={s.id} className={`flex items-center gap-3 px-3 py-2 text-sm ${s.is_active ? '' : 'text-ink-3'}`}>
               <span className="flex-1">{s.name}{!s.is_active && ' (not in use)'}</span>
-              <span className="num text-[13px] text-ink-3">{qty(s.stock_weight)} MT · {count(s.stock_pieces)} pcs</span>
+              <span className="num text-[13px] text-ink-3">{qty(s.stock_weight)} MT, {count(s.stock_pieces)} billets</span>
               {can('billet_sizes.manage') && <Button size="sm" variant="ghost" onClick={() => toggle(s)}>{s.is_active ? 'Hide' : 'Use again'}</Button>}
             </li>
           ))}

@@ -38,7 +38,7 @@ export function LedgerPage() {
   const m = data?.material;
   const rows = (data?.rows || []).map((r) => ({ ...r, txn_type_label: TXN_LABEL[r.txn_type], value: Number(r.value_in) ? r.value_in : Number(r.value_out) ? r.value_out : null }));
   const period = `${from ? date(from) : 'Start'} to ${to ? date(to) : 'today'}`;
-  const doExport = (fn) => fn({ title: `Stock ledger: ${m.name} (${m.base_unit})`, subtitle: `${m.category} · ${period}`, columns: COLUMNS, rows, company: settings?.company_name });
+  const doExport = (fn) => fn({ title: `Stock ledger: ${m.name} (${m.base_unit})`, subtitle: `${m.category}, ${period}`, columns: COLUMNS, rows, company: settings?.company_name });
 
   return (
     <>
@@ -55,8 +55,8 @@ export function LedgerPage() {
       {!materialId && <Card><EmptyState icon={BookOpenText} title="Choose a material" text="Its full history appears here, from opening stock to the latest entry" /></Card>}
       {loading && <Spinner />}
       {m && !loading && (<>
-        <div className="mb-1 hidden print:block"><p className="text-lg font-medium">{settings?.company_name}</p><p>Stock ledger: {m.name} · {m.category} · {period}</p></div>
-        <p className="mb-3 text-sm text-ink-2 no-print"><DocNo>{m.code}</DocNo> · {m.name} · Category: <span className="font-medium text-ink">{m.category}</span></p>
+        <div className="mb-1 hidden print:block"><p className="text-lg font-medium">{settings?.company_name}</p><p>Stock ledger: {m.name}, {m.category}, {period}</p></div>
+        <p className="mb-3 text-sm text-ink-2 no-print"><DocNo>{m.code}</DocNo> {m.name}. Category: <span className="font-medium text-ink">{m.category}</span></p>
         <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Stat label="Brought forward" value={qty(data.opening.qty, m.base_unit)} note={money(data.opening.value)} />
           <Stat label="Inward in period" value={qty(data.totals.qty_in, m.base_unit)} note={money(data.totals.value_in)} />

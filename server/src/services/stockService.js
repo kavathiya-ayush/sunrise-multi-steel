@@ -195,6 +195,8 @@ export async function cancelMovement(id, reason, user) {
 const movementSql = `
   SELECT t.id, t.txn_no, t.txn_date, t.txn_type, t.status, m.code AS material_code, m.name AS material_name, c.name AS category,
          t.entry_qty, t.entry_unit, t.entry_rate, m.base_unit, t.qty_in, t.qty_out, t.value_in, t.value_out,
+         CASE WHEN t.status = 'ACTIVE' THEN t.value_in ELSE 0 END AS counted_in,
+         CASE WHEN t.status = 'ACTIVE' THEN t.value_out ELSE 0 END AS counted_out,
          s.name AS supplier_name, t.reference_no, t.issued_to, t.purpose, t.location, t.remarks,
          p.purchase_no, u.name AS created_by_name, t.created_at
   FROM stock_transactions t
@@ -205,16 +207,17 @@ const movementSql = `
   JOIN users u ON u.id = t.created_by
   WHERE 1 = 1`;
 
-export function listMovements(types, q) {
+export async function listMovements(types, q) {
   const f = filters([
     ['t.txn_date >= ?', q.from], ['t.txn_date <= ?', q.to], ['t.material_id = ?', q.material_id], ['m.category_id = ?', q.category_id],
   ]);
-  return queryPage(`${movementSql} AND t.txn_type IN (?) ${f.sql}`, [types, ...f.params], q, {
+  const res = await queryPage(`${movementSql} AND t.txn_type IN (?) ${f.sql}`, [types, ...f.params], q, {
     sortable: ['txn_date', 'txn_no', 'material_name', 'category', 'entry_qty', 'value_in', 'value_out', 'created_at'],
     search: ['txn_no', 'material_name', 'material_code', 'category', 'supplier_name', 'reference_no', 'issued_to', 'purchase_no'],
-    sums: ['value_in', 'value_out'],
+    sums: ['counted_in', 'counted_out'],
     defaultSort: 'created_at',
   });
+  return { ...res, totals: { value_in: res.totals.counted_in, value_out: res.totals.counted_out } }; // cancelled entries do not count
 }
 
 export function listAdjustments(q) {

@@ -141,7 +141,7 @@ function SalaryForm({ labourers, onClose, onSaved }) {
       footer={<><Button onClick={onClose}>Cancel</Button>
         <Button variant="primary" loading={isSubmitting} disabled={Boolean(cutError) || tooManyDays} onClick={submit}>Save salary</Button></>}>
       <form onSubmit={submit} className="grid gap-4 sm:grid-cols-3">
-        <Field label="Labourer" required error={errors.labourer_id?.message} className="sm:col-span-2" hint={who && `${who.work || 'Labour'} · ${payText(who)}`}>
+        <Field label="Labourer" required error={errors.labourer_id?.message} className="sm:col-span-2" hint={who && `${who.work || 'Labour'}, ${payText(who)}`}>
           <SearchSelect options={labourerOptions(labourers)} value={labourerId} onChange={pick} placeholder="Search name" invalid={Boolean(errors.labourer_id)} />
         </Field>
         <Field label="Salary for month" required error={errors.salary_month?.message}>

@@ -35,7 +35,7 @@ export function SupplierDetailPage() {
 
   return (
     <div className="rise">
-      <PageHeader title={s.name} subtitle={<><DocNo>{s.code}</DocNo>{!s.is_active && <> · <Badge>Inactive</Badge></>}</>}
+      <PageHeader title={s.name} subtitle={<><DocNo>{s.code}</DocNo>{!s.is_active && <> <Badge>Inactive</Badge></>}</>}
         actions={<>
           {can('suppliers.manage') && <Button icon={Pencil} onClick={() => setEditing(true)}>Edit</Button>}
           {can('suppliers.manage') && <Button icon={Trash2} onClick={remove}>Delete</Button>}

@@ -80,7 +80,7 @@ function MovementForm({ kind, onClose, onSaved }) {
       <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
         <Field label="Date" required error={errors.txn_date?.message}><Input type="date" max={today()} {...register('txn_date')} /></Field>
         <Field label="Material" required error={errors.material_id?.message} className="sm:col-span-2"
-          hint={material && `${material.category} · In store: ${qty(material.current_stock, material.base_unit)} · Average cost ${money(material.avg_cost)} per ${material.base_unit}`}>
+          hint={material && `${material.category}. In store: ${qty(material.current_stock, material.base_unit)}. Average cost ${money(material.avg_cost)} per ${material.base_unit}`}>
           <SearchSelect options={materialOptions(materials)} value={materialId} onChange={pickMaterial} placeholder="Search material" invalid={Boolean(errors.material_id)} />
         </Field>
         <Field label="Quantity" required error={errors.quantity?.message || (short ? `Only ${qty(material.current_stock, material.base_unit)} in stock` : undefined)}>
