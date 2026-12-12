@@ -198,7 +198,7 @@ const REPORTS = {
     defaultSort: 'total',
   },
   'purchase-unpaid': {
-    group: 'purchase', title: 'Unpaid purchase invoices', filters: ['dates', 'supplier'],
+    group: 'purchase', dues: true, title: 'Unpaid purchase invoices', filters: ['dates', 'supplier'],
     columns: [col('purchase_date', 'Date', 'date'), col('purchase_no', 'Purchase no'), col('supplier', 'Supplier'),
       col('supplier_invoice_no', 'Invoice no'), col('grand_total', 'Invoice value', 'money'), col('days', 'Days old', 'count')],
     sums: ['grand_total'],
@@ -206,7 +206,7 @@ const REPORTS = {
     defaultSort: 'purchase_date', defaultDir: 'asc',
   },
   'purchase-partial': {
-    group: 'purchase', title: 'Partially paid invoices', filters: ['dates', 'supplier'],
+    group: 'purchase', dues: true, title: 'Partially paid invoices', filters: ['dates', 'supplier'],
     columns: [col('purchase_date', 'Date', 'date'), col('purchase_no', 'Purchase no'), col('supplier', 'Supplier'),
       col('supplier_invoice_no', 'Invoice no'), col('grand_total', 'Invoice value', 'money'), col('amount_paid', 'Paid', 'money'),
       col('balance', 'Balance', 'money'), col('days', 'Days old', 'count')],
@@ -383,22 +383,35 @@ function periodPayments(key, title, fmt, label) {
 
 const PERM = { stock: 'reports.stock', purchase: 'reports.purchase', payment: 'reports.payment', expense: 'reports.expense' };
 
+// Paid and balance figures are payment information: without payments.view they are left out.
+const DUE_COLS = ['amount_paid', 'balance', 'total_paid', 'outstanding'];
+const allowed = (user, r) => can(user.role, PERM[r.group]) && (!r.dues || can(user.role, 'payments.view'));
+function visible(user, r) {
+  if (can(user.role, 'payments.view')) return { columns: r.columns, sums: r.sums || [] };
+  return { columns: r.columns.filter((c) => !DUE_COLS.includes(c.key)), sums: (r.sums || []).filter((k) => !DUE_COLS.includes(k)) };
+}
+
 export function catalog(user) {
   return Object.entries(REPORTS)
-    .filter(([, r]) => can(user.role, PERM[r.group]))
-    .map(([key, r]) => ({ key, group: r.group, title: r.title, filters: r.filters, columns: r.columns, sums: r.sums || [] }));
+    .filter(([, r]) => allowed(user, r))
+    .map(([key, r]) => ({ key, group: r.group, title: r.title, filters: r.filters, ...visible(user, r) }));
 }
 
 export async function runReport(key, q, user) {
   const r = REPORTS[key];
   if (!r) throw new HttpError(404, 'Report not found');
-  if (!can(user.role, PERM[r.group])) throw new HttpError(403, 'You do not have permission for this report');
+  if (!allowed(user, r)) throw new HttpError(403, 'You do not have permission for this report');
+  const { columns, sums } = visible(user, r);
   for (const field of r.requires || []) if (!q[field]) throw new HttpError(400, 'Choose a material to see its ledger');
   const [sql, params] = r.build(q);
-  const textCols = r.columns.filter((c) => ['text', 'status'].includes(c.type)).map((c) => c.key);
+  const textCols = columns.filter((c) => ['text', 'status'].includes(c.type)).map((c) => c.key);
   const page = await queryPage(sql, params, q, {
-    sortable: [...r.columns.map((c) => c.key), 'id'], search: textCols, sums: r.sums || [],
+    sortable: [...columns.map((c) => c.key), 'id'], search: textCols, sums,
     defaultSort: r.defaultSort, defaultDir: r.defaultDir,
   });
-  return { key, title: r.title, columns: r.columns, ...page };
+  if (columns !== r.columns) {
+    const keep = new Set([...columns.map((c) => c.key), 'id']);
+    page.rows = page.rows.map((row) => Object.fromEntries(Object.entries(row).filter(([k]) => keep.has(k))));
+  }
+  return { key, title: r.title, columns, ...page };
 }

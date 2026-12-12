@@ -94,8 +94,10 @@ export function PurchaseDetailPage() {
             <div className="flex justify-between"><dt className="text-ink-2">GST</dt><dd className="num">{money(p.gst_amount)}</dd></div>
             <div className="flex justify-between"><dt className="text-ink-2">Other charges</dt><dd className="num">{money(p.other_charges)}</dd></div>
             <div className="flex justify-between border-t border-line-strong pt-2 text-base font-medium"><dt>Grand total</dt><dd className="num">{money(p.grand_total)}</dd></div>
-            <div className="flex justify-between"><dt className="text-ink-2">Paid</dt><dd className="num text-good">{money(p.amount_paid)}</dd></div>
-            <div className="flex justify-between font-medium"><dt>Outstanding</dt><dd className="num text-bad">{p.status === 'CANCELLED' ? '—' : money(p.balance)}</dd></div>
+            {can('payments.view') && <>
+              <div className="flex justify-between"><dt className="text-ink-2">Paid</dt><dd className="num text-good">{money(p.amount_paid)}</dd></div>
+              <div className="flex justify-between font-medium"><dt>Outstanding</dt><dd className="num text-bad">{p.status === 'CANCELLED' ? '—' : money(p.balance)}</dd></div>
+            </>}
           </dl>
         </div>
 

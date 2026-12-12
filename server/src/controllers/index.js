@@ -61,12 +61,35 @@ export const stockCtl = {
   ledger: async (req, res) => res.json(await stock.ledger(id(req), req.query)),
 };
 
+// Workers see bills and suppliers, never what is owed or paid: that needs payments.view.
+const DUE_FIELDS = ['amount_paid', 'balance', 'outstanding', 'total_paid', 'opening_balance', 'opening_paid', 'opening_balance_id',
+  'opening_date', 'last_payment_date', 'payment_status', 'payments'];
+const PAY_STATUS = ['UNPAID', 'PARTIAL', 'PAID'];
+const seesDues = (req) => can(req.user.role, 'payments.view');
+export function withoutDues(o) {
+  for (const k of DUE_FIELDS) delete o[k];
+  if (PAY_STATUS.includes(o.status)) o.status = 'ACTIVE'; // a bill is either standing or cancelled
+  return o;
+}
+const pageWithoutDues = (page) => ({ ...page, rows: page.rows.map(withoutDues), totals: withoutDues({ ...page.totals }) });
+// No sorting or filtering by a hidden figure either, or the order would give it away.
+function duesFreeQuery(req) {
+  if (seesDues(req)) return req.query;
+  const q = { ...req.query };
+  if (['outstanding', 'balance', 'amount_paid', 'total_paid'].includes(q.sort)) delete q.sort;
+  if (PAY_STATUS.includes(q.status)) delete q.status;
+  return q;
+}
+
 export const supplierCtl = {
-  list: async (req, res) => res.json(await suppliers.listSuppliers(req.query)),
+  list: async (req, res) => {
+    const page = await suppliers.listSuppliers(duesFreeQuery(req));
+    res.json(seesDues(req) ? page : pageWithoutDues(page));
+  },
   options: async (_req, res) => res.json(await suppliers.supplierOptions()),
   get: async (req, res) => {
     const s = await suppliers.getSupplier(id(req));
-    if (!can(req.user.role, 'payments.view')) delete s.payments; // storekeepers see purchases, not payments
+    if (!seesDues(req)) { withoutDues(s); s.purchases.forEach(withoutDues); }
     res.json(s);
   },
   create: async (req, res) => res.status(201).json(await suppliers.createSupplier(V.supplierSchema.parse(req.body), req.user)),
@@ -77,10 +100,13 @@ export const supplierCtl = {
 };
 
 export const purchaseCtl = {
-  list: async (req, res) => res.json(await purchases.listPurchases(req.query)),
+  list: async (req, res) => {
+    const page = await purchases.listPurchases(duesFreeQuery(req));
+    res.json(seesDues(req) ? page : pageWithoutDues(page));
+  },
   get: async (req, res) => {
     const p = await purchases.getPurchase(id(req));
-    if (!can(req.user.role, 'payments.view')) delete p.payments; // workers see the bill, not how it was paid
+    if (!seesDues(req)) withoutDues(p); // workers see the bill, not what was paid or is still owed
     res.json(p);
   },
   create: async (req, res) => res.status(201).json(await purchases.createPurchase(V.purchaseSchema.parse(req.body), req.user)),

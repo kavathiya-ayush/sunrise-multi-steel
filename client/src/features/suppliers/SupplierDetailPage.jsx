@@ -16,6 +16,7 @@ const Row = ({ label, children }) => (
 export function SupplierDetailPage() {
   const { id } = useParams();
   const { can } = useAuth();
+  const dues = can('payments.view');
   const navigate = useNavigate();
   const { confirm, toast } = useFeedback();
   const { reloadSuppliers } = useOptions();
@@ -70,14 +71,18 @@ export function SupplierDetailPage() {
               <div className="overflow-x-auto"><table className="w-full text-sm">
                 <thead><tr className="border-b border-line text-left text-[13px] text-ink-2">
                   <th className="h-10 px-5 font-medium">Purchase no</th><th className="px-3 font-medium">Date</th><th className="px-3 font-medium">Invoice no</th>
-                  <th className="px-3 text-right font-medium">Amount</th><th className="px-3 text-right font-medium">Paid</th><th className="px-3 text-right font-medium">Balance</th><th className="px-5 font-medium">Status</th>
+                  <th className="px-3 text-right font-medium">Amount</th>
+                  {dues && <><th className="px-3 text-right font-medium">Paid</th><th className="px-3 text-right font-medium">Balance</th></>}
+                  <th className="px-5 font-medium">Status</th>
                 </tr></thead>
                 <tbody>{s.purchases.map((p) => (
                   <tr key={p.id} className="border-b border-line last:border-0 hover:bg-raised/60">
                     <td className="h-11 px-5"><Link to={`/purchases/${p.id}`} className="hover:underline"><DocNo>{p.purchase_no}</DocNo></Link></td>
                     <td className="px-3 whitespace-nowrap">{date(p.purchase_date)}</td><td className="px-3">{p.supplier_invoice_no}</td>
-                    <td className="num px-3 text-right">{money(p.grand_total)}</td><td className="num px-3 text-right">{money(p.amount_paid)}</td>
-                    <td className="num px-3 text-right font-medium">{p.status === 'CANCELLED' ? '—' : money(p.balance)}</td><td className="px-5"><StatusBadge value={p.status} /></td>
+                    <td className="num px-3 text-right">{money(p.grand_total)}</td>
+                    {dues && <><td className="num px-3 text-right">{money(p.amount_paid)}</td>
+                      <td className="num px-3 text-right font-medium">{p.status === 'CANCELLED' ? '—' : money(p.balance)}</td></>}
+                    <td className="px-5"><StatusBadge value={p.status} /></td>
                   </tr>))}
                 </tbody>
               </table></div>

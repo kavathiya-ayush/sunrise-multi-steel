@@ -41,6 +41,8 @@ export async function dashboard(user) {
       SELECT p.id, p.purchase_no, p.purchase_date, s.name AS supplier_name, p.grand_total, p.status
       FROM purchases p JOIN suppliers s ON s.id = p.supplier_id ORDER BY p.id DESC LIMIT 6`),
   };
+  // Unpaid / partly paid / paid is payment information: others only see whether a bill stands or was cancelled.
+  if (!can(user.role, 'payments.view')) for (const p of result.recentPurchases) if (p.status !== 'CANCELLED') p.status = 'ACTIVE';
 
   if (can(user.role, 'payments.view')) {
     const [pay] = await query(`

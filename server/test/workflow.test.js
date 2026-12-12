@@ -520,3 +520,31 @@ test('list totals skip cancelled purchases and cancelled stock entries', async (
   const out = entries.rows.filter((t) => t.status === 'ACTIVE').reduce((a, t) => a + Number(t.value_out), 0);
   assert.equal(Number(entries.totals.value_out).toFixed(2), out.toFixed(2));
 });
+
+test('workers never see what is owed or paid to suppliers', async () => {
+  const get = (path) => ok('GET', path, undefined, 'store');
+  const suppliers = await get('/suppliers?all=1');
+  assert.ok(suppliers.rows.length > 0);
+  for (const s of suppliers.rows) assert.equal(s.outstanding, undefined);
+  assert.equal(suppliers.totals.outstanding, undefined);
+  const s = await get(`/suppliers/${suppliers.rows[0].id}`);
+  assert.equal(s.outstanding, undefined); assert.equal(s.total_paid, undefined); assert.equal(s.opening_balance, undefined);
+  for (const p of s.purchases) { assert.equal(p.balance, undefined); assert.ok(['ACTIVE', 'CANCELLED'].includes(p.status)); }
+  const purchases = await get('/purchases?all=1');
+  for (const p of purchases.rows) { assert.equal(p.amount_paid, undefined); assert.equal(p.balance, undefined); assert.ok(['ACTIVE', 'CANCELLED'].includes(p.status)); }
+  assert.equal(purchases.totals.balance, undefined);
+  assert.equal((await get('/purchases?status=PAID&all=1')).rows.length, purchases.rows.length); // the filter is ignored
+  const p = await get(`/purchases/${purchases.rows[0].id}`);
+  assert.equal(p.amount_paid, undefined); assert.equal(p.payments, undefined);
+  const catalog = await get('/reports');
+  assert.ok(!catalog.some((r) => r.key === 'unpaid-invoices' || /paid/i.test(r.title)));
+  for (const r of catalog) assert.ok(!r.columns.some((c) => ['amount_paid', 'balance'].includes(c.key)), r.key);
+  const monthly = catalog.find((r) => r.title === 'Monthly purchases');
+  const run = await get(`/reports/${monthly.key}`);
+  for (const row of run.rows) assert.equal(row.balance, undefined);
+  const dash = await get('/dashboard');
+  for (const r of dash.recentPurchases) assert.ok(['ACTIVE', 'CANCELLED'].includes(r.status));
+  // the manager still sees everything
+  const m = await ok('GET', '/purchases?all=1');
+  assert.ok(m.rows.every((r) => r.amount_paid !== undefined));
+});

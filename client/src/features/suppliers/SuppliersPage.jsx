@@ -91,13 +91,13 @@ export function SuppliersPage() {
     { key: 'phone', label: 'Phone', sortable: false },
     { key: 'gst_number', label: 'GST number', sortable: false, render: (s) => (s.gst_number ? <span className="font-mono text-[13px]">{s.gst_number}</span> : '—') },
     { key: 'total_purchases', label: 'Purchases', type: 'money' },
-    { key: 'outstanding', label: 'Outstanding', type: 'money', render: (s) => <span className={Number(s.outstanding) > 0 ? 'font-medium text-bad' : ''}>{money(s.outstanding)}</span> },
+    can('payments.view') && { key: 'outstanding', label: 'Outstanding', type: 'money', render: (s) => <span className={Number(s.outstanding) > 0 ? 'font-medium text-bad' : ''}>{money(s.outstanding)}</span> },
     { key: 'is_active', label: 'Status', sortable: false, render: (s) => (s.is_active ? <Badge tone="good">Active</Badge> : <Badge>Inactive</Badge>) },
-  ];
+  ].filter(Boolean);
 
   return (
     <>
-      <PageHeader title="Suppliers" subtitle="Suppliers of materials, with what is owed to each. Click a supplier for details"
+      <PageHeader title="Suppliers" subtitle={can('payments.view') ? 'Suppliers of materials, with what is owed to each. Click a supplier for details' : 'Suppliers of materials. Click a supplier for details'}
         actions={can('suppliers.manage') && <Button variant="primary" icon={Plus} onClick={() => setOpen(true)}>Add supplier</Button>} />
       <DataTable list={list} columns={columns} title="Suppliers" emptyText="No suppliers yet" onRowClick={(s) => navigate(`/suppliers/${s.id}`)}
         filters={<SelectFilter label="Status" value={list.query.status} onChange={(v) => list.setQuery({ status: v })} options={[{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }]} />} />
