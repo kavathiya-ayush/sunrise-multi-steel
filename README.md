@@ -11,6 +11,8 @@ Supplier records and purchase records exist only to support those two jobs. Post
 
 ---
 
+**Moving to the factory server PC?** Follow [SERVER-SETUP.md](SERVER-SETUP.md): it covers installing, moving the data, phones, Cloudflare and Tally, step by step.
+
 ## 1. Requirements
 
 | Tool | Version | Check |

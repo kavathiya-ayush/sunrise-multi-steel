@@ -20,7 +20,9 @@ Purchase bills, supplier payments, expenses and labour payments entered in the S
 
 - **The helper only makes outgoing calls.** Tally's port 9000 stays inside the Tally PC. Nothing is opened on the router or the firewall. The helper reaches the app at the same address phones use: the Cloudflare internet address, or the office Wi-Fi address.
 - **Either PC can be off.** Entries wait in the app until the Tally PC and TallyPrime are both on and the company is open, then go across in date order. Nothing is lost if the internet drops halfway.
-- **No duplicates.** Every voucher carries a fixed ID (`SUNRISE-PURCHASE-12`, `SUNRISE-PAYMENT-7`, ...). If an answer is lost and the voucher is sent again, Tally updates the voucher it already has instead of making a second one.
+- **Tally keeps its own numbers.** TallyPrime numbers vouchers itself (Purchase 1, 2, 3 ...), so every voucher's narration starts with the app's number, for example *PUR-2026-00012 from the Sunrise app. Supplier bill SM/101*. That is how the app finds the voucher again. **Do not change the start of these narrations in Tally.**
+- **No duplicates.** If the answer to a send is lost (the internet drops at the wrong moment), the app first asks Tally whether it has a voucher with that number, and only sends it again if Tally does not.
+- **Cancels find Tally's voucher first.** The app looks the voucher up by its narration, then cancels it by Tally's own number, type and date.
 - **All Tally knowledge lives in the app.** The helper is a messenger. Changing a ledger name, the GST layout or the voucher type needs no change on the Tally PC.
 - **Payments go after their bills.** A supplier payment waits until every bill it pays is in Tally, so Tally can set it against them.
 - **Nothing is sent until the names match.** Before sending, the app compares every ledger, stock item, unit, godown and voucher type with the lists it read from Tally. If one is missing, the entry waits with a message such as *Tally has no ledger "Water"*, instead of Tally making a wrong entry or a new ledger.
@@ -85,12 +87,12 @@ Purchase bills, supplier payments, expenses and labour payments entered in the S
 
 ## Check on a test company first
 
-The automatic tests run the real app and the real helper against a stand-in Tally that checks every voucher balances, every name exists, and that a re-sent voucher is not duplicated. They cannot prove that your TallyPrime release accepts every detail. Before switching on for the real company, the accountant should try it on a **copy of the company** (Tally: back up the company, restore it under a test name, and use that name in Settings) and check:
+The automatic tests run the real app and the real helper against a stand-in Tally that checks every voucher balances, every name exists, and that a lost answer does not make a second voucher. The link was also tried on a real TallyPrime 7.2 (Educational mode): a purchase bill with items and GST, a payment against that bill, an expense, a labour advance and a salary all went in, a missing ledger held its entry, and Tally's own refusals were shown. They cannot prove that your TallyPrime release and company accept every detail. Before switching on for the real company, the accountant should try it on a **copy of the company** (Tally: back up the company, restore it under a test name, and use that name in Settings) and check:
 
 1. **A purchase bill:** items, quantities, rates, GST amounts and the bill reference look as the accountant would enter them. If Tally refuses "inventory" vouchers, choose **Accounting invoice**.
-2. **Sending twice:** pick an expense that is In Tally and have it sent again by running this on the office PC (in the MySQL console, with its number from Entries):
-   `UPDATE steel_plant.tally_sync SET state = 'FAILED', next_try_at = NOW() WHERE doc_type = 'expense' AND doc_id = <id> AND action = 'create';`
-   Within a minute it shows In Tally again. Tally's Day Book must still show it once.
+2. **A lost answer:** pick an expense that is In Tally and make the app unsure about it by running this on the office PC (in the MySQL console, with its number from Entries):
+   `UPDATE steel_plant.tally_sync SET state = 'FAILED', unsure = 1, next_try_at = NOW() WHERE doc_type = 'expense' AND doc_id = <id> AND action = 'create';`
+   Within a minute it shows In Tally again, with the note *Found in Tally*. Tally's Day Book must still show it once.
 3. **A cancel:** cancel an expense in the app. In Tally the voucher should show as cancelled, not deleted.
 4. **Bill-by-bill:** a supplier payment shows against the right bill in the supplier's outstanding report. If suppliers in Tally do not keep bill-wise balances, switch **Bill-by-bill references** off.
 5. **GST:** one supplier in Gujarat and one outside, to see CGST + SGST and IGST.
@@ -104,11 +106,14 @@ The automatic tests run the real app and the real helper against a stand-in Tall
 | Company "not open in Tally" | Open that company, or fix the name in Settings to match Tally exactly. |
 | *On hold* | The reason says what is missing. A name: Settings → Tally → Names, choose the Tally name, or create it in Tally and press Read from Tally again. "Waits for bill ...": that bill goes first; fix the bill and the payment follows. |
 | *Refused by Tally* | Read Tally's reason in the Entries list or under Details, fix it in Tally or in Names, then Retry. |
+| *Refused*: "Not found in Tally, so it cannot be cancelled there" | Someone deleted the voucher in Tally, or changed the start of its narration. Cancel it in Tally by hand, then press **Done by hand**. |
+| *Refused*: "Voucher date is missing" | TallyPrime in **Educational mode** (no licence) only takes vouchers dated the 1st, 2nd or 31st of a month. A licensed Tally takes every date. |
+| "its security certificate is not trusted" in `helper.log` | The helper uses the office Wi-Fi address without the certificate. Run `setup` again with `--ca sunrise-ca.crt` (see Other helper settings). |
 | "This Tally helper is not connected" in `helper.log` | Someone made a new code. Run `setup` again with it; the running helper picks it up within a minute. |
 
 ## For developers
 
 - Server: `server/src/services/tally/xml.js` builds and reads Tally XML (no database). `server/src/services/tallyService.js` holds the queue, names and settings. Routes are under `/api/tally`; the helper uses only `/api/tally/helper/work` and `/api/tally/helper/results`, with its code (only its SHA-256 is stored).
-- What still has to go to Tally is worked out from the entries and the `tally_sync` table, which has one row per voucher sent (create or cancel), so nothing can fall out of a queue. A row handed to the helper is reserved for 3 minutes; after that it is handed out again with the same ID. A refused voucher waits 2, 4, 8 … up to 60 minutes between tries.
+- What still has to go to Tally is worked out from the entries and the `tally_sync` table, which has one row per voucher sent (create or cancel), so nothing can fall out of a queue. A row handed to the helper is reserved for 3 minutes and marked `unsure` until Tally's answer arrives; an unsure row is looked up in Tally (a `find:` request, matched on the narration) before it is sent again. A cancel always looks the voucher up first and stores Tally's number, type and date (`tally_no`, `tally_type`, `tally_date`). TallyPrime ignores the REMOTEID and voucher number we send. `tally-helper/pretend-tally.mjs` is a stand-in Tally for trying the link without TallyPrime: `node tally-helper/pretend-tally.mjs 9090` and open http://localhost:9090 for its Day Book. A refused voucher waits 2, 4, 8 … up to 60 minutes between tries.
 - Tables: `tally_settings`, `tally_names`, `tally_sync` (`npm --prefix server run db:migrate` adds them to an existing database).
 - Tests: `server/test/tally.test.js`.

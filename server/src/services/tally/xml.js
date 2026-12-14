@@ -3,8 +3,9 @@
 //
 // Signs follow Tally: a debit is a negative AMOUNT with ISDEEMEDPOSITIVE Yes, a credit is positive
 // with ISDEEMEDPOSITIVE No, and every voucher adds up to zero.
-// REMOTEID marks each voucher as ours: sending the same entry again finds that voucher in Tally
-// instead of making a second one.
+// Tally numbers vouchers itself and keeps its own IDs, so every voucher's narration starts with our
+// document number ("PUR-2026-00012 from the Sunrise app"). That is how the app finds it again in Tally:
+// to check whether a send whose answer was lost got through, and to cancel it by Tally's own number.
 import * as D from '../../utils/decimal.js';
 
 export const DEFAULT_CONFIG = {
@@ -39,7 +40,12 @@ export const unesc = (v) => String(v ?? '')
 
 const tdate = (d) => String(d).slice(0, 10).replaceAll('-', '');                 // 20261212
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const tdateAttr = (d) => { const [y, m, day] = String(d).slice(0, 10).split('-'); return `${Number(day)}-${MONTHS[m - 1]}-${y}`; };
+const tdateAttr = (d) => {
+  const s = String(d).replace(/-/g, '').slice(0, 8); // 2026-12-01 or 20261201
+  return `${s.slice(6, 8)}-${MONTHS[Number(s.slice(4, 6)) - 1]}-${s.slice(0, 4)}`;
+};
+/** The start of every narration we send; unique per entry. */
+export const marker = (docNo) => `${docNo} from the Sunrise app`;
 const amt = (n) => D.fmtMoney(n);
 const trimNum = (s) => (String(s).includes('.') ? String(s).replace(/0+$/, '').replace(/\.$/, '') : String(s));
 export const remoteId = (docType, docId) => `SUNRISE-${docType.toUpperCase()}-${docId}`;
@@ -148,7 +154,7 @@ export function purchaseVoucher(p, company, cfg, mode = 'items') {
   if (taxable + gstTotal + other !== total) throw new Error(`${p.no}: items, GST and other charges do not add up to the bill total`);
 
   const view = mode === 'items' ? 'Invoice Voucher View' : 'Accounting Voucher View';
-  const narration = `${p.no} from the Sunrise app. Supplier bill ${p.supplier_invoice_no}${p.notes ? `. ${p.notes}` : ''}`;
+  const narration = `${marker(p.no)}. Supplier bill ${p.supplier_invoice_no}${p.notes ? `. ${p.notes}` : ''}`;
   const body = voucherHead({ id: p.id, vchType, date: p.date, number: p.no, narration, view, invoice: mode === 'items', party, reference: p.supplier_invoice_no })
     + (mode === 'items' ? ledgers + lines : ledgers) + '</VOUCHER>';
   return { xml: envelope(company, body), uses: u };
@@ -177,7 +183,7 @@ export function paymentVoucher(p, company, cfg) {
   const refs = cfg.bill_wise
     ? p.allocations.map((a) => (a.bill ? bill('Agst Ref', -D.money(a.amount), a.bill) : bill('On Account', -D.money(a.amount)))).join('')
     : '';
-  const narration = [`${p.no} from the Sunrise app`, p.mode, p.reference && `Ref ${p.reference}`, p.cheque_no && `Cheque ${p.cheque_no}`, p.notes].filter(Boolean).join('. ');
+  const narration = [marker(p.no), p.mode, p.reference && `Ref ${p.reference}`, p.cheque_no && `Cheque ${p.cheque_no}`, p.notes].filter(Boolean).join('. ');
   return moneyVoucher({
     id: p.id, no: p.no, date: p.date, narration,
     debits: [{ ledger: need(p.party, `the Tally ledger for supplier ${p.supplier_name || ''}`), amount, extra: refs }],
@@ -188,7 +194,7 @@ export function paymentVoucher(p, company, cfg) {
 /** Expense. e: { id, no, date, ledger, money_ledger, amount, mode, paid_to, reference, notes, type } */
 export function expenseVoucher(e, company, cfg) {
   const amount = D.money(e.amount);
-  const narration = [`${e.no} from the Sunrise app`, e.type, e.paid_to && `Paid to ${e.paid_to}`, e.reference && `Ref ${e.reference}`, e.notes].filter(Boolean).join('. ');
+  const narration = [marker(e.no), e.type, e.paid_to && `Paid to ${e.paid_to}`, e.reference && `Ref ${e.reference}`, e.notes].filter(Boolean).join('. ');
   return moneyVoucher({
     id: e.id, no: e.no, date: e.date, narration,
     debits: [{ ledger: need(e.ledger, `the Tally ledger for expense type ${e.type}`), amount }],
@@ -204,7 +210,7 @@ export function expenseVoucher(e, company, cfg) {
 export function labourVoucher(l, company, cfg) {
   const cash = D.money(l.amount);
   const advanceLedger = need(l.advance_ledger, `the advance ledger for ${l.name}`);
-  const narration = [`${l.no} from the Sunrise app`, l.type === 'ADVANCE' ? `Advance to ${l.name}` : `Salary of ${l.name}${l.month ? ` for ${l.month}` : ''}`, l.mode, l.notes].filter(Boolean).join('. ');
+  const narration = [marker(l.no), l.type === 'ADVANCE' ? `Advance to ${l.name}` : `Salary of ${l.name}${l.month ? ` for ${l.month}` : ''}`, l.mode, l.notes].filter(Boolean).join('. ');
   const moneyLedger = cash > 0n ? need(l.money_ledger, `the Tally ledger for payment mode ${l.mode}`) : null;
   if (l.type === 'ADVANCE') {
     return moneyVoucher({ id: l.id, no: l.no, date: l.date, narration, debits: [{ ledger: advanceLedger, amount: cash }], credits: [], cashLedger: moneyLedger, cash }, company, cfg);
@@ -218,11 +224,35 @@ export function labourVoucher(l, company, cfg) {
   }, company, cfg);
 }
 
-/** Cancel a voucher we sent, found by its number and type (and our REMOTEID). */
-export function cancelVoucher({ id, no, date, vchType, reason }, company) {
-  const body = `<VOUCHER REMOTEID="${esc(id)}" DATE="${tdateAttr(date)}" TAGNAME="Voucher Number" TAGVALUE="${esc(no)}" VCHTYPE="${esc(vchType)}" ACTION="Cancel">`
-    + `<NARRATION>${esc(`Cancelled in the Sunrise app${reason ? `: ${reason}` : ''}`)}</NARRATION></VOUCHER>`;
+/** Cancel a voucher we sent, by Tally's own number, type and date (found in Tally first). */
+export function cancelVoucher({ docNo, tallyNo, tallyType, tallyDate, reason }, company) {
+  const body = `<VOUCHER DATE="${tdateAttr(tallyDate)}" TAGNAME="Voucher Number" TAGVALUE="${esc(tallyNo)}" VCHTYPE="${esc(tallyType)}" ACTION="Cancel">`
+    + `<NARRATION>${esc(`${marker(docNo)}. Cancelled in the Sunrise app${reason ? `: ${reason}` : ''}`)}</NARRATION></VOUCHER>`;
   return { xml: envelope(company, body), uses: uses() };
+}
+
+/** Ask Tally for the vouchers whose narration starts with our document number. */
+export function findRequest(docNo, company) {
+  const mark = marker(docNo);
+  return `<ENVELOPE><HEADER><VERSION>1</VERSION><TALLYREQUEST>Export</TALLYREQUEST><TYPE>Collection</TYPE><ID>SunriseFind</ID></HEADER>`
+    + `<BODY><DESC><STATICVARIABLES><SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT><SVCURRENTCOMPANY>${esc(company)}</SVCURRENTCOMPANY></STATICVARIABLES>`
+    + `<TDL><TDLMESSAGE><COLLECTION NAME="SunriseFind" ISMODIFY="No"><TYPE>Voucher</TYPE>`
+    + `<FETCH>DATE, VOUCHERNUMBER, VOUCHERTYPENAME, MASTERID, ISCANCELLED, NARRATION</FETCH><FILTER>SunriseFindF</FILTER></COLLECTION>`
+    + `<SYSTEM TYPE="Formulae" NAME="SunriseFindF">$$StringPart:$Narration:0:${mark.length} = "${esc(mark)}"</SYSTEM>`
+    + `</TDLMESSAGE></TDL></DESC></BODY></ENVELOPE>`;
+}
+
+/** Our vouchers in a find answer (checked here too, whatever Tally's filter did). */
+export function parseFound(xml, docNo) {
+  const mark = marker(docNo);
+  const out = [];
+  for (const m of String(xml).matchAll(/<VOUCHER(\s[^>]*)?>([\s\S]*?)<\/VOUCHER>/g)) {
+    const g = (t) => { const c = m[2].match(new RegExp(`<${t}(?:\\s[^>]*)?>([^<]*)</${t}>`)); return c ? unesc(c[1]).trim() : ''; };
+    const narration = g('NARRATION');
+    if (narration !== mark && !narration.startsWith(`${mark}.`)) continue;
+    out.push({ date: g('DATE'), no: g('VOUCHERNUMBER'), type: g('VOUCHERTYPENAME'), masterId: g('MASTERID'), cancelled: /^yes$/i.test(g('ISCANCELLED')), narration });
+  }
+  return out;
 }
 
 /** Ask Tally for a list (companies, ledgers, stock items...). */

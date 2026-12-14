@@ -79,10 +79,20 @@ function appHeaders(c, json) {
   };
 }
 
+const CERT_ERRORS = ['SELF_SIGNED_CERT_IN_CHAIN', 'DEPTH_ZERO_SELF_SIGNED_CERT', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY', 'ERR_TLS_CERT_ALTNAME_INVALID'];
+
 async function app(c, method, route, payload) {
-  const res = await call(`${c.app.replace(/\/+$/, '')}/api/tally/helper/${route}`, {
-    method, headers: appHeaders(c, payload !== undefined), body: payload === undefined ? undefined : JSON.stringify(payload), ca: c.caPem, timeout: 30000,
-  });
+  let res;
+  try {
+    res = await call(`${c.app.replace(/\/+$/, '')}/api/tally/helper/${route}`, {
+      method, headers: appHeaders(c, payload !== undefined), body: payload === undefined ? undefined : JSON.stringify(payload), ca: c.caPem, timeout: 30000,
+    });
+  } catch (e) {
+    if (CERT_ERRORS.includes(e.code)) {
+      throw new Error(`Sunrise app: its security certificate is not trusted (${e.code}). For an address on the office Wi-Fi, run setup again with --ca and the Sunrise CA file (server\\certs\\sunrise-ca.crt.pem on the office computer)`);
+    }
+    throw e;
+  }
   let data = null;
   try { data = JSON.parse(res.body); } catch { /* not JSON: Cloudflare or a wrong address */ }
   if (res.status >= 400 || !data) {
@@ -201,14 +211,17 @@ async function main() {
     if (process.platform !== 'win32') { console.log('install works on Windows only. Run it with: node sunrise-tally-helper.mjs run'); process.exit(1); }
     const q = (s) => `'${String(s).replace(/'/g, "''")}'`;
     const ps = (s) => execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', s], { encoding: 'utf8', windowsHide: true });
+    const script = fileURLToPath(import.meta.url);
+    // Stopping the task closes its hidden console but not the Node process in it, so stop that by its command line.
+    const stopRunning = `Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.ProcessId -ne ${process.pid} -and $_.CommandLine -like ${q(`*${script}*`)} -and $_.CommandLine -like '* run*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`;
     if (cmd === 'uninstall') {
-      ps(`Stop-ScheduledTask -TaskName ${q(TASK)} -ErrorAction SilentlyContinue; Unregister-ScheduledTask -TaskName ${q(TASK)} -Confirm:$false -ErrorAction SilentlyContinue`);
+      ps(`Stop-ScheduledTask -TaskName ${q(TASK)} -ErrorAction SilentlyContinue; Unregister-ScheduledTask -TaskName ${q(TASK)} -Confirm:$false -ErrorAction SilentlyContinue; ${stopRunning}`);
       console.log('Removed. The helper no longer starts by itself.');
       return;
     }
     loadConfig(); // must be set up first
-    const script = fileURLToPath(import.meta.url);
-    ps(`$action = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument ${q(`--headless "${process.execPath}" "${script}" run`)} -WorkingDirectory ${q(HERE)}
+    ps(`Stop-ScheduledTask -TaskName ${q(TASK)} -ErrorAction SilentlyContinue; ${stopRunning}
+$action = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument ${q(`--headless "${process.execPath}" "${script}" run`)} -WorkingDirectory ${q(HERE)}
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User ([System.Security.Principal.WindowsIdentity]::GetCurrent().Name)
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 5 -RestartInterval (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew
 Register-ScheduledTask -TaskName ${q(TASK)} -Description 'Sends Sunrise app entries to TallyPrime on this PC.' -Action $action -Trigger $trigger -Settings $settings -Force | Out-Null

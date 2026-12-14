@@ -458,6 +458,10 @@ CREATE TABLE tally_sync (
   next_try_at   DATETIME NULL,                   -- FAILED: try again from this time
   last_error    VARCHAR(1000) NULL,
   tally_vch_id  VARCHAR(40) NULL,
+  unsure        TINYINT(1) NOT NULL DEFAULT 0,   -- handed to the helper, no clear answer yet: ask Tally before sending again
+  tally_no      VARCHAR(60) NULL,                -- Tally's own voucher number, type and date (Tally numbers vouchers itself)
+  tally_type    VARCHAR(100) NULL,
+  tally_date    DATE NULL,
   request_xml   MEDIUMTEXT NULL,
   response_xml  MEDIUMTEXT NULL,
   sent_at       DATETIME NULL,

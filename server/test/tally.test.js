@@ -1,7 +1,8 @@
 // The Tally link end to end: the real helper program, the real app, and a stand-in TallyPrime.
 // The stand-in answers like Tally's XML server does and is strict where Tally is strict:
 // every voucher must add up to zero, signs must match debit/credit, names must exist in its lists,
-// the company must be open, and a voucher with a REMOTEID it already has is altered, not duplicated.
+// the company must be open. Like the real TallyPrime (checked on a real one), it numbers vouchers itself and
+// does not keep our REMOTEID, so sending a voucher twice makes two: the app must look before it re-sends.
 // It cannot prove the real Tally accepts every field; that is checked on a test company (see TALLY.md).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -43,11 +44,23 @@ const ok = async (...args) => {
 const tally = {
   company: 'Sunrise Test Co', open: ['Sunrise Test Co'],
   ledgers: [], items: [], units: [], godowns: [], vchtypes: [],
-  vouchers: new Map(), // REMOTEID -> { xml, cancelled }
+  vouchers: [], // { no, type, date, narration, xml, cancelled }, in the order made
   refuseParty: null, imports: 0,
 };
 const money = (s) => Math.round(Number(s) * 100);
 const has = (list, n) => !list.length || list.some((x) => x.toLowerCase() === n.toLowerCase());
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const unesc = (v) => v.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+const escx = (v) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+/** Tally's answer to the app's "find" request: our vouchers whose narration starts with the asked text. */
+function findAnswer(xml) {
+  const m = xml.match(/\$\$StringPart:\$Narration:0:(\d+) = "([^"]*)"/);
+  const mark = unesc(m[2]);
+  const rows = tally.vouchers.filter((v) => v.narration.slice(0, Number(m[1])) === mark).map((v) => `<VOUCHER REMOTEID="x-${v.no}" VCHTYPE="${escx(v.type)}">`
+    + `<DATE TYPE="Date">${v.date}</DATE><NARRATION TYPE="String">${escx(v.narration)}</NARRATION><VOUCHERTYPENAME>${escx(v.type)}</VOUCHERTYPENAME>`
+    + `<VOUCHERNUMBER>${v.no}</VOUCHERNUMBER><MASTERID TYPE="Number"> ${tally.vouchers.indexOf(v) + 1}</MASTERID><ISCANCELLED TYPE="Logical">${v.cancelled ? 'Yes' : 'No'}</ISCANCELLED></VOUCHER>`);
+  return `<ENVELOPE><HEADER><VERSION>1</VERSION><STATUS>1</STATUS></HEADER><BODY><DESC></DESC><DATA><COLLECTION>${rows.join('')}</COLLECTION></DATA></BODY></ENVELOPE>`;
+}
 const answer = (r) => `<RESPONSE><CREATED>${r.created || 0}</CREATED><ALTERED>${r.altered || 0}</ALTERED><DELETED>0</DELETED><LASTVCHID>${r.id || 0}</LASTVCHID>`
   + `<LASTMID>0</LASTMID><COMBINED>0</COMBINED><IGNORED>0</IGNORED><ERRORS>${r.error ? 1 : 0}</ERRORS><CANCELLED>${r.cancelled || 0}</CANCELLED><EXCEPTIONS>0</EXCEPTIONS>`
   + `${r.error ? `<LINEERROR>${r.error}</LINEERROR>` : ''}</RESPONSE>`;
@@ -57,15 +70,17 @@ const list = (tag, names) => `<ENVELOPE><HEADER><VERSION>1</VERSION><STATUS>1</S
 function importVoucher(xml) {
   const company = (xml.match(/<SVCURRENTCOMPANY>([^<]*)</) || [])[1];
   if (!tally.open.includes(company)) return answer({ error: `Could not set 'SVCurrentCompany' to '${company}'` });
-  const head = xml.match(/<VOUCHER REMOTEID="([^"]+)"[^>]*VCHTYPE="([^"]+)" ACTION="(\w+)"/);
-  const [, rid, vchType, action] = head;
-  if (!has(tally.vchtypes, vchType)) return answer({ error: `Voucher type '${vchType}' does not exist` });
-  if (action === 'Cancel') {
-    const v = tally.vouchers.get(rid);
+  const cancel = xml.match(/<VOUCHER DATE="(\d+)-(\w+)-(\d+)" TAGNAME="Voucher Number" TAGVALUE="([^"]*)" VCHTYPE="([^"]+)" ACTION="Cancel"/);
+  if (cancel) {
+    const [, d, mon, y, no, type] = cancel;
+    const date = `${y}${String(MONTHS.indexOf(mon) + 1).padStart(2, '0')}${d.padStart(2, '0')}`;
+    const v = tally.vouchers.find((x) => x.no === no && x.type === type && x.date === date);
     if (!v) return answer({ error: 'Voucher does not exist' });
     v.cancelled = true;
     return answer({ cancelled: 1 });
   }
+  const vchType = unesc(xml.match(/<VOUCHER [^>]*VCHTYPE="([^"]+)" ACTION="Create"/)[1]);
+  if (!has(tally.vchtypes, vchType)) return answer({ error: `Voucher type '${vchType}' does not exist` });
   // Inventory lines: item amount = its batch amount = its accounting allocation, and qty x rate (less discount) gives it.
   let total = 0;
   for (const inv of xml.matchAll(/<ALLINVENTORYENTRIES\.LIST>([\s\S]*?)<\/ALLINVENTORYENTRIES\.LIST>/g)) {
@@ -90,9 +105,11 @@ function importVoucher(xml) {
     total += money(value);
   }
   if (total !== 0) return answer({ error: `Voucher totals do not match (difference ${total / 100})` });
-  const existing = tally.vouchers.get(rid);
-  tally.vouchers.set(rid, { xml, cancelled: false });
-  return answer(existing ? { altered: 1, id: 7 } : { created: 1, id: tally.vouchers.size });
+  // Tally's own number, per voucher type; our REMOTEID and VOUCHERNUMBER are not kept.
+  const no = String(tally.vouchers.filter((v) => v.type === vchType).length + 1);
+  const narration = unesc((xml.match(/<NARRATION>([^<]*)</) || [])[1] || '');
+  tally.vouchers.push({ no, type: vchType, date: xml.match(/<DATE>(\d{8})</)[1], narration, xml, cancelled: false });
+  return answer({ created: 1, id: tally.vouchers.length });
 }
 
 function tallyHandler(req, res) {
@@ -103,7 +120,7 @@ function tallyHandler(req, res) {
     let out = '<RESPONSE>TallyPrime Server is Running</RESPONSE>';
     if (req.method === 'POST' && /<TALLYREQUEST>Export/.test(xml)) {
       const type = xml.match(/<TYPE>(\w+)<\/TYPE><FETCH>/)[1];
-      out = type === 'Company' ? list('COMPANY', tally.open)
+      out = type === 'Voucher' ? findAnswer(xml) : type === 'Company' ? list('COMPANY', tally.open)
         : list({ Ledger: 'LEDGER', StockItem: 'STOCKITEM', Unit: 'UNIT', Godown: 'GODOWN', VoucherType: 'VOUCHERTYPE' }[type],
           { Ledger: tally.ledgers, StockItem: tally.items, Unit: tally.units, Godown: tally.godowns, VoucherType: tally.vchtypes }[type]);
     } else if (req.method === 'POST') { tally.imports++; out = importVoucher(xml); }
@@ -122,7 +139,11 @@ async function syncAll(max = 8) {
   return total;
 }
 const entry = async (type, id) => (await ok('GET', '/tally/entries?status=all')).rows.find((r) => r.doc_type === type && r.doc_id === id);
-const vch = (type, id) => tally.vouchers.get(`SUNRISE-${type.toUpperCase()}-${id}`);
+const DOC_NO = { purchase: 'purchase_no FROM purchases', payment: 'payment_no FROM payments', expense: 'expense_no FROM expenses', labour: 'entry_no FROM labour_payments' };
+const docNo = async (type, id) => Object.values((await pool.query(`SELECT ${DOC_NO[type]} WHERE id = ?`, [id]))[0][0])[0];
+/** Every voucher Tally has for this entry (found by the document number its narration starts with). */
+const copies = async (type, id) => { const mark = `${await docNo(type, id)} from the Sunrise app`; return tally.vouchers.filter((v) => v.narration === mark || v.narration.startsWith(`${mark}.`)); };
+const vch = async (type, id) => { const c = await copies(type, id); assert.ok(c.length <= 1, `${type} ${id} is in Tally ${c.length} times`); return c[0]; };
 
 before(async () => {
   const mysql = (await import('mysql2/promise')).default;
@@ -208,21 +229,21 @@ test('entries made in the app reach Tally as balanced vouchers, once each', asyn
   for (const [t, id] of [['purchase', ids.bill], ['purchase', ids.bill2], ['payment', ids.payment], ['expense', ids.expense], ['labour', ids.advance], ['labour', ids.salary]]) {
     const e = await entry(t, id);
     assert.equal(e.status, 'SENT', `${t} ${id}: ${e.error}`);
-    assert.ok(vch(t, id), `${t} ${id} reached Tally`);
+    assert.ok(await vch(t, id), `${t} ${id} reached Tally`);
   }
-  assert.equal(tally.vouchers.size, 6);
+  assert.equal(tally.vouchers.length, 6);
 
   // What the bill looks like in Tally: quantities in the item's own unit, GST split inside Gujarat, IGST for Maharashtra.
-  const bill = vch('purchase', ids.bill).xml;
+  const bill = (await vch('purchase', ids.bill)).xml;
   assert.match(bill, /<PARTYLEDGERNAME>Shree Metals &amp; Co<\/PARTYLEDGERNAME>/);
   assert.match(bill, /<BILLEDQTY> 2\.5 MT<\/BILLEDQTY>/);
   assert.match(bill, /<BILLEDQTY> 120 Kgs<\/BILLEDQTY>/);
   assert.match(bill, /<LEDGERNAME>Input CGST<\/LEDGERNAME>/);
   assert.doesNotMatch(bill, /Input IGST/);
   assert.match(bill, /<BILLTYPE>New Ref<\/BILLTYPE>/);
-  assert.match(vch('purchase', ids.bill2).xml, /<LEDGERNAME>Input IGST<\/LEDGERNAME>/);
-  assert.match(vch('payment', ids.payment).xml, /<NAME>SM\/9<\/NAME><BILLTYPE>Agst Ref<\/BILLTYPE><AMOUNT>-50000\.00<\/AMOUNT>/);
-  assert.match(vch('labour', ids.salary).xml, /<LEDGERNAME>Staff Advance<\/LEDGERNAME><ISDEEMEDPOSITIVE>No<\/ISDEEMEDPOSITIVE><AMOUNT>1500\.00/);
+  assert.match((await vch('purchase', ids.bill2)).xml, /<LEDGERNAME>Input IGST<\/LEDGERNAME>/);
+  assert.match((await vch('payment', ids.payment)).xml, /<NAME>SM\/9<\/NAME><BILLTYPE>Agst Ref<\/BILLTYPE><AMOUNT>-50000\.00<\/AMOUNT>/);
+  assert.match((await vch('labour', ids.salary)).xml, /<LEDGERNAME>Staff Advance<\/LEDGERNAME><ISDEEMEDPOSITIVE>No<\/ISDEEMEDPOSITIVE><AMOUNT>1500\.00/);
 
   // Nothing is sent twice.
   const imports = tally.imports;
@@ -232,11 +253,21 @@ test('entries made in the app reach Tally as balanced vouchers, once each', asyn
 
 test('an answer lost on the way back is sent again without a second voucher in Tally', async () => {
   // As if the helper posted to Tally, then the internet dropped before the app heard back.
-  await pool.query("UPDATE tally_sync SET state = 'SENDING', lease_until = NOW() - INTERVAL 1 MINUTE WHERE doc_type = 'expense' AND doc_id = ?", [ids.expense]);
-  const count = tally.vouchers.size;
+  await pool.query("UPDATE tally_sync SET state = 'SENDING', unsure = 1, sent_at = NULL, lease_until = NOW() - INTERVAL 1 MINUTE WHERE doc_type = 'expense' AND doc_id = ?", [ids.expense]);
+  const count = tally.vouchers.length;
   await syncAll(3);
-  assert.equal((await entry('expense', ids.expense)).status, 'SENT');
-  assert.equal(tally.vouchers.size, count);
+  const e = await entry('expense', ids.expense);
+  assert.equal(e.status, 'SENT');
+  assert.equal(tally.vouchers.length, count); // Tally was asked first and had it: not sent twice
+  assert.equal((await copies('expense', ids.expense)).length, 1);
+
+  // An entry whose send never reached Tally (lost on the way there) is looked for, not found, and sent.
+  const day = (await ok('GET', '/dashboard')).today;
+  const lost = await ok('POST', '/expenses', { expense_date: day, expense_type: 'Electricity', amount: '77', payment_mode: 'Cash' }, 'store');
+  await pool.query("INSERT INTO tally_sync (doc_type, doc_id, action, state, unsure, lease_until, request_xml) VALUES ('expense', ?, 'create', 'SENDING', 1, NOW() - INTERVAL 1 MINUTE, '<x/>')", [lost.id]);
+  await syncAll(3);
+  assert.equal((await entry('expense', lost.id)).status, 'SENT');
+  assert.equal((await copies('expense', lost.id)).length, 1);
 
   // And an answer the helper saved but could not deliver is delivered on its next round.
   await pool.query("UPDATE tally_sync SET state = 'SENDING', lease_until = NOW() + INTERVAL 3 MINUTE WHERE doc_type = 'expense' AND doc_id = ?", [ids.expense]);
@@ -250,13 +281,13 @@ test('cancelling in the app cancels in Tally; a cancel before sending sends noth
   assert.equal((await entry('expense', ids.expense)).status, 'WAITING');
   await syncAll(3);
   assert.equal((await entry('expense', ids.expense)).status, 'CANCELLED_IN_TALLY');
-  assert.equal(vch('expense', ids.expense).cancelled, true);
+  assert.equal((await vch('expense', ids.expense)).cancelled, true);
 
   const day = (await ok('GET', '/dashboard')).today;
   const late = await ok('POST', '/expenses', { expense_date: day, expense_type: 'Electricity', amount: '10', payment_mode: 'Cash' }, 'store');
   await ok('POST', `/expenses/${late.id}/cancel`, { reason: 'Wrong amount typed' }, 'manager');
   await syncAll(3);
-  assert.equal(vch('expense', late.id), undefined);
+  assert.equal(await vch('expense', late.id), undefined);
   assert.equal(await entry('expense', late.id), undefined); // never needed Tally
 });
 
@@ -268,7 +299,7 @@ test('a name Tally does not have holds the entry, with the reason, until it is m
   let e = await entry('expense', water.id);
   assert.equal(e.status, 'BLOCKED');
   assert.match(e.error, /ledger "Water"/);
-  assert.equal(vch('expense', water.id), undefined);
+  assert.equal(await vch('expense', water.id), undefined);
 
   // The accountant matches it to Tally's ledger.
   const names = await ok('GET', '/tally/names');
@@ -279,7 +310,7 @@ test('a name Tally does not have holds the entry, with the reason, until it is m
   await syncAll(3);
   e = await entry('expense', water.id);
   assert.equal(e.status, 'SENT', e.error);
-  assert.match(vch('expense', water.id).xml, /<LEDGERNAME>Water Charges<\/LEDGERNAME>/);
+  assert.match((await vch('expense', water.id)).xml, /<LEDGERNAME>Water Charges<\/LEDGERNAME>/);
 });
 
 test('Tally refusing an entry shows why; Retry and "entered by hand" settle it', async () => {
@@ -302,7 +333,7 @@ test('Tally refusing an entry shows why; Retry and "entered by hand" settle it',
   await ok('POST', '/tally/entries/by-hand', { doc_type: 'expense', doc_id: other.id, action: 'create' });
   await syncAll(3);
   assert.equal((await entry('expense', other.id)).status, 'BY_HAND');
-  assert.equal(vch('expense', other.id), undefined);
+  assert.equal(await vch('expense', other.id), undefined);
 });
 
 test('nothing is sent while the company is closed in Tally or Tally is off', async () => {
@@ -329,13 +360,13 @@ test('an entry cancelled after its answer was lost is still cancelled in Tally',
   const day = (await ok('GET', '/dashboard')).today;
   const e = await ok('POST', '/expenses', { expense_date: day, expense_type: 'Electricity', amount: '321', payment_mode: 'Cash' }, 'store');
   await syncAll(3);
-  assert.ok(vch('expense', e.id));
+  assert.ok(await vch('expense', e.id));
   // Tally made it, but the answer never reached the app; then the entry is cancelled.
-  await pool.query("UPDATE tally_sync SET state = 'SENDING', sent_at = NULL, lease_until = NOW() - INTERVAL 1 MINUTE WHERE doc_type = 'expense' AND doc_id = ?", [e.id]);
+  await pool.query("UPDATE tally_sync SET state = 'SENDING', unsure = 1, sent_at = NULL, lease_until = NOW() - INTERVAL 1 MINUTE WHERE doc_type = 'expense' AND doc_id = ?", [e.id]);
   await ok('POST', `/expenses/${e.id}/cancel`, { reason: 'Paid from the wrong account' }, 'manager');
   await syncAll(4);
   assert.equal((await entry('expense', e.id)).status, 'CANCELLED_IN_TALLY');
-  assert.equal(vch('expense', e.id).cancelled, true);
+  assert.equal((await vch('expense', e.id)).cancelled, true);
 });
 
 test('a payment waits for the bill it pays', async () => {
@@ -349,15 +380,14 @@ test('a payment waits for the bill it pays', async () => {
   const held = await entry('payment', pay.id);
   assert.equal(held.status, 'BLOCKED');
   assert.match(held.error, /Waits for bill PUR-/);
-  assert.equal(vch('payment', pay.id), undefined);
+  assert.equal(await vch('payment', pay.id), undefined);
 
   tally.items.push('Coal');
   await ok('POST', '/tally/refresh-names', {});
   await syncAll(5);
   assert.equal((await entry('purchase', bill.id)).status, 'SENT');
   assert.equal((await entry('payment', pay.id)).status, 'SENT');
-  const order = [...tally.vouchers.keys()];
-  assert.ok(order.indexOf(`SUNRISE-PURCHASE-${bill.id}`) < order.indexOf(`SUNRISE-PAYMENT-${pay.id}`));
+  assert.ok(tally.vouchers.indexOf(await vch('purchase', bill.id)) < tally.vouchers.indexOf(await vch('payment', pay.id)));
 });
 
 test('Tally refusing a ledger whose name has "Company" in it is a refusal, not a closed company', async () => {
@@ -372,5 +402,5 @@ test('entries dated before the start date are never sent', async () => {
   const old = await ok('POST', '/expenses', { expense_date: '2026-01-05', expense_type: 'Electricity', amount: '12', payment_mode: 'Cash' }, 'store');
   await syncAll(3);
   assert.equal(await entry('expense', old.id), undefined);
-  assert.equal(vch('expense', old.id), undefined);
+  assert.equal(await vch('expense', old.id), undefined);
 });

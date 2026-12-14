@@ -39,6 +39,10 @@ try {
   }
 
   await conn.query("INSERT IGNORE INTO tally_settings (id, config) VALUES (1, '{}')");
+  // Columns added to tally_sync after it first shipped.
+  for (const [col, ddl] of [['unsure', 'TINYINT(1) NOT NULL DEFAULT 0'], ['tally_no', 'VARCHAR(60) NULL'], ['tally_type', 'VARCHAR(100) NULL'], ['tally_date', 'DATE NULL']]) {
+    if (!(await column('tally_sync', col))) { await conn.query(`ALTER TABLE tally_sync ADD COLUMN ${col} ${ddl} AFTER tally_vch_id`); console.log(`tally_sync: added ${col}`); }
+  }
 
   // A cancelled purchase must not block re-entering its invoice number: unique only while it counts.
   // Each step checks first, so a run that stopped half way finishes cleanly next time.

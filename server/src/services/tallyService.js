@@ -3,8 +3,10 @@
 //   POST /api/tally/helper/results  <- Tally's answers
 // Entries are only ever added or cancelled, so what still has to go to Tally is worked out from the entries
 // themselves (dated on or after the start date) and tally_sync, which records each send.
-// A voucher handed out is leased for 3 minutes. If no answer comes back (helper or internet down mid-way)
-// it is handed out again with the same REMOTEID, so Tally finds the one it already has instead of a second copy.
+// A voucher handed out is leased for 3 minutes and marked "unsure" until Tally's answer arrives. If no answer
+// comes (helper or internet down mid-way), the app first asks Tally whether it has the voucher (found by the
+// document number at the start of its narration) and only sends it again if Tally does not.
+// Tally numbers vouchers itself, so a cancel first looks the voucher up to get Tally's own number.
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { query, withTransaction, audit } from '../config/db.js';
 import * as D from '../utils/decimal.js';
@@ -13,7 +15,7 @@ import { HttpError } from '../utils/http.js';
 import { getSettings as companySettings } from './settingsService.js';
 import {
   DEFAULT_CONFIG, TallyNameError, collectionRequest, parseCollection, parseImportResponse, remoteId,
-  purchaseVoucher, paymentVoucher, expenseVoucher, labourVoucher, cancelVoucher,
+  purchaseVoucher, paymentVoucher, expenseVoucher, labourVoucher, cancelVoucher, findRequest, parseFound,
 } from './tally/xml.js';
 
 export const HELPER_VERSION = 1;
@@ -133,10 +135,11 @@ export async function setName({ kind, ref, tally_name }, user) {
 // ---------- which entries still need Tally ----------
 
 const ENTRIES_SQL = `
-  SELECT d.*, c.state AS c_state, c.attempts AS c_attempts, c.last_error AS c_error, c.sent_at AS c_sent, c.request_xml IS NOT NULL AS c_handed,
+  SELECT d.*, c.state AS c_state, c.attempts AS c_attempts, c.last_error AS c_error, c.sent_at AS c_sent, c.unsure AS c_unsure,
          c.lease_until > NOW() AS c_leased, (c.next_try_at IS NULL OR c.next_try_at <= NOW()) AS c_due,
-         x.state AS x_state, x.attempts AS x_attempts, x.last_error AS x_error, x.sent_at AS x_sent, x.request_xml IS NOT NULL AS x_handed,
-         x.lease_until > NOW() AS x_leased, (x.next_try_at IS NULL OR x.next_try_at <= NOW()) AS x_due
+         x.state AS x_state, x.attempts AS x_attempts, x.last_error AS x_error, x.sent_at AS x_sent, x.unsure AS x_unsure,
+         x.lease_until > NOW() AS x_leased, (x.next_try_at IS NULL OR x.next_try_at <= NOW()) AS x_due,
+         x.tally_no AS x_tally_no, x.tally_type AS x_tally_type, x.tally_date AS x_tally_date
   FROM (
     SELECT 'purchase' AS doc_type, p.id AS doc_id, p.purchase_no AS doc_no, p.purchase_date AS doc_date,
            p.status = 'CANCELLED' AS cancelled, p.grand_total AS amount, s.name AS party, p.created_at
@@ -156,8 +159,11 @@ const ENTRIES_SQL = `
 export function standing(r) {
   const step = (p, action) => {
     const st = r[`${p}_state`];
-    // handed: it went to the helper at least once, so Tally may have it even if no answer came back.
-    const base = { action, attempts: Number(r[`${p}_attempts`] || 0), error: r[`${p}_error`] || null, handed: Boolean(Number(r[`${p}_handed`])) };
+    // unsure: handed to the helper and no clear answer came back, so Tally may have it: look before sending again.
+    // A cancel always looks first, for Tally's own number of the voucher.
+    const unsure = Boolean(Number(r[`${p}_unsure`]));
+    const find = unsure || (action === 'cancel' && !r.x_tally_no);
+    const base = { action, attempts: Number(r[`${p}_attempts`] || 0), error: r[`${p}_error`] || null, handed: unsure, find };
     if (!st) return { ...base, status: 'WAITING', due: true };
     if (st === 'SENDING') return r[`${p}_leased`] ? { ...base, status: 'SENDING', due: false } : { ...base, status: 'WAITING', due: true };
     // Not yet refused by Tally (only Tally off or the company closed): still waiting, with the reason shown.
@@ -166,10 +172,9 @@ export function standing(r) {
   const cancelled = Boolean(Number(r.cancelled));
   if (!DONE.includes(r.c_state)) {
     if (!cancelled) return step('c', 'create');
-    // Cancelled before Tally confirmed it. If it was handed out and the answer was lost (or never came),
-    // Tally may have it: finish sending it (same REMOTEID, so no second copy), and the cancel follows.
-    const mayBeInTally = Number(r.c_handed) && (r.c_state === 'SENDING' || (r.c_state === 'FAILED' && !Number(r.c_attempts)));
-    return mayBeInTally ? step('c', 'create') : { status: 'NOT_NEEDED' };
+    // Cancelled before Tally confirmed it. If it was handed out and no answer came, Tally may have it:
+    // look it up (it is then marked sent), and the cancel follows.
+    return Number(r.c_unsure) ? step('c', 'create') : { status: 'NOT_NEEDED' };
   }
   if (!cancelled) return { status: r.c_state === 'BY_HAND' ? 'BY_HAND' : 'SENT', sent_at: r.c_sent };
   if (DONE.includes(r.x_state)) return { status: r.x_state === 'BY_HAND' ? 'BY_HAND' : 'CANCELLED_IN_TALLY', sent_at: r.x_sent };
@@ -266,7 +271,7 @@ async function buildStep(e, s, names, company) {
       if (first) return { blocked: `Waits for bill ${first.purchase_no} to reach Tally first` };
     }
     const built = e.action === 'cancel'
-      ? cancelVoucher({ id: doc.id, no: doc.no, date: doc.date, vchType: doc.vchType, reason: doc.reason }, s.company_name)
+      ? cancelVoucher({ docNo: doc.no, tallyNo: e.x_tally_no, tallyType: e.x_tally_type, tallyDate: e.x_tally_date, reason: doc.reason }, s.company_name)
       : BUILD[e.doc_type](doc, s.company_name, s.config, s.purchase_mode);
     const missing = missingInTally(built.uses, s.names);
     if (missing.length) return { blocked: `Not in Tally yet: ${missing.join(', ')}. Create it in Tally, or choose the right name under Tally names` };
@@ -325,12 +330,20 @@ export const work = ({ tallyUp, version, error }) => serial(async () => {
   for (const e of await entries(s)) {
     if (given >= BATCH) break;
     if (!e.action || !e.due) continue;
+    if (e.find) {
+      // Look in Tally first (a lost answer, or Tally's number for a cancel).
+      await query(`INSERT INTO tally_sync (doc_type, doc_id, action, state, lease_until) VALUES (?, ?, ?, 'SENDING', NOW() + INTERVAL 3 MINUTE)
+        ON DUPLICATE KEY UPDATE state = 'SENDING', lease_until = VALUES(lease_until)`, [e.doc_type, e.doc_id, e.action]);
+      out.requests.push({ id: `find:${e.doc_type}:${e.doc_id}:${e.action}`, xml: findRequest(e.doc_no, s.company_name) });
+      given++;
+      continue;
+    }
     if (await blockedReason(e, s, names, company)) continue;
     const step = await buildStep(e, s, names, company); // fresh, for what is actually sent
     if (step.blocked) { checked.set(`${e.doc_type}:${e.doc_id}:${e.action}`, { at: Date.now(), blocked: step.blocked }); continue; }
-    await query(`INSERT INTO tally_sync (doc_type, doc_id, action, state, lease_until, request_xml)
-      VALUES (?, ?, ?, 'SENDING', NOW() + INTERVAL 3 MINUTE, ?)
-      ON DUPLICATE KEY UPDATE state = 'SENDING', lease_until = VALUES(lease_until), request_xml = VALUES(request_xml)`,
+    await query(`INSERT INTO tally_sync (doc_type, doc_id, action, state, lease_until, request_xml, unsure)
+      VALUES (?, ?, ?, 'SENDING', NOW() + INTERVAL 3 MINUTE, ?, 1)
+      ON DUPLICATE KEY UPDATE state = 'SENDING', lease_until = VALUES(lease_until), request_xml = VALUES(request_xml), unsure = 1`,
     [e.doc_type, e.doc_id, e.action, step.xml]);
     out.requests.push({ id: `vch:${e.doc_type}:${e.doc_id}:${e.action}`, xml: step.xml });
     given++;
@@ -354,26 +367,28 @@ export const results = ({ results: list = [] }) => serial(async () => {
       if (body && !r.error) names[probe[1]] = parseCollection(body, tag, fields);
       continue;
     }
-    const vch = /^vch:(purchase|payment|expense|labour):(\d+):(create|cancel)$/.exec(r.id || '');
-    if (!vch) continue;
-    const [, docType, docId, action] = vch;
+    const step = /^(vch|find):(purchase|payment|expense|labour):(\d+):(create|cancel)$/.exec(r.id || '');
+    if (!step) continue;
+    const [, kind, docType, docId, action] = step;
     const [row] = await query('SELECT state FROM tally_sync WHERE doc_type = ? AND doc_id = ? AND action = ?', [docType, docId, action]);
     if (!row || DONE.includes(row.state)) continue; // already settled (a late answer to an earlier try)
+    if (kind === 'find') { await foundInTally(r, body, docType, docId, action); changed = true; continue; }
     const res = r.error ? { ok: false, messages: [r.error], transport: true } : parseImportResponse(body);
     const keep = (body || '').slice(0, 200000);
     if (res.ok) {
-      await query(`UPDATE tally_sync SET state = 'SENT', sent_at = NOW(), lease_until = NULL, next_try_at = NULL, attempts = attempts + 1,
+      await query(`UPDATE tally_sync SET state = 'SENT', sent_at = NOW(), lease_until = NULL, next_try_at = NULL, attempts = attempts + 1, unsure = 0,
         last_error = ?, tally_vch_id = ?, response_xml = ? WHERE doc_type = ? AND doc_id = ? AND action = ?`,
       [res.note || null, res.vchId, keep, docType, docId, action]);
     } else if (res.transport || res.companyNotOpen) {
       // Tally was not reachable or the company was closed: not the entry's fault. The next round checks Tally
-      // first and only hands it out again once Tally and the company are there.
-      await query(`UPDATE tally_sync SET state = 'FAILED', lease_until = NULL, next_try_at = NOW(), last_error = ?, response_xml = ?
+      // first and only hands it out again once Tally and the company are there. A closed company surely did not
+      // take it; with no answer at all it stays unsure, so Tally is asked before it is sent again.
+      await query(`UPDATE tally_sync SET state = 'FAILED', lease_until = NULL, next_try_at = NOW(), last_error = ?, response_xml = ?${res.companyNotOpen ? ', unsure = 0' : ''}
         WHERE doc_type = ? AND doc_id = ? AND action = ?`,
       [(res.companyNotOpen ? 'The company is not open in Tally' : res.messages.join('; ')).slice(0, 1000), keep, docType, docId, action]);
     } else {
       // Tally refused it. Wait longer each time (2, 4, 8 ... up to 60 minutes); Retry sends it at once.
-      await query(`UPDATE tally_sync SET state = 'FAILED', lease_until = NULL, attempts = attempts + 1,
+      await query(`UPDATE tally_sync SET state = 'FAILED', lease_until = NULL, attempts = attempts + 1, unsure = 0,
         next_try_at = NOW() + INTERVAL LEAST(60, POW(2, attempts + 1)) MINUTE, last_error = ?, response_xml = ?
         WHERE doc_type = ? AND doc_id = ? AND action = ?`,
       [res.messages.join('; ').slice(0, 1000) || 'Tally refused it', keep, docType, docId, action]);
@@ -389,6 +404,50 @@ export const results = ({ results: list = [] }) => serial(async () => {
   if (changed || Object.keys(names).length) forget();
   return { changed };
 });
+
+const DOC_NO_SQL = {
+  purchase: 'SELECT purchase_no AS no FROM purchases WHERE id = ?', payment: 'SELECT payment_no AS no FROM payments WHERE id = ?',
+  expense: 'SELECT expense_no AS no FROM expenses WHERE id = ?', labour: 'SELECT entry_no AS no FROM labour_payments WHERE id = ?',
+};
+
+/** Tally's answer to "do you have this voucher?". */
+async function foundInTally(r, body, docType, docId, action) {
+  const where = [docType, docId, action];
+  if (r.error || !/<ENVELOPE/i.test(body)) {
+    // Could not ask: try again next round, still unsure.
+    await query(`UPDATE tally_sync SET state = 'FAILED', lease_until = NULL, next_try_at = NOW(), last_error = ?
+      WHERE doc_type = ? AND doc_id = ? AND action = ?`, [`Could not check Tally: ${r.error || 'unexpected answer'}`.slice(0, 1000), ...where]);
+    return;
+  }
+  const [{ no }] = await query(DOC_NO_SQL[docType], [docId]);
+  const found = parseFound(body, no);
+  const live = found.find((v) => !v.cancelled);
+  if (action === 'create') {
+    if (found.length) {
+      const v = live || found[0];
+      await query(`UPDATE tally_sync SET state = 'SENT', sent_at = NOW(), lease_until = NULL, next_try_at = NULL, unsure = 0, tally_vch_id = ?,
+        last_error = ? WHERE doc_type = ? AND doc_id = ? AND action = ?`,
+      [v.masterId || null, `Found in Tally as ${v.type} no. ${v.no}: the earlier send had got through`, ...where]);
+    } else {
+      await query(`UPDATE tally_sync SET state = 'FAILED', lease_until = NULL, next_try_at = NOW(), unsure = 0, last_error = NULL
+        WHERE doc_type = ? AND doc_id = ? AND action = ?`, where); // not there: send it
+    }
+    return;
+  }
+  if (found.length && !live) {
+    await query(`UPDATE tally_sync SET state = 'SENT', sent_at = NOW(), lease_until = NULL, next_try_at = NULL, unsure = 0, last_error = NULL
+      WHERE doc_type = ? AND doc_id = ? AND action = ?`, where); // already cancelled in Tally
+  } else if (live) {
+    const date = `${live.date.slice(0, 4)}-${live.date.slice(4, 6)}-${live.date.slice(6, 8)}`;
+    await query(`UPDATE tally_sync SET state = 'FAILED', lease_until = NULL, next_try_at = NOW(), unsure = 0, last_error = NULL,
+      tally_no = ?, tally_type = ?, tally_date = ? WHERE doc_type = ? AND doc_id = ? AND action = ?`, [live.no, live.type, date, ...where]);
+  } else {
+    await query(`UPDATE tally_sync SET state = 'FAILED', lease_until = NULL, unsure = 0, attempts = attempts + 1,
+      next_try_at = NOW() + INTERVAL LEAST(60, POW(2, attempts + 1)) MINUTE, last_error = ?
+      WHERE doc_type = ? AND doc_id = ? AND action = ?`,
+    ['Not found in Tally, so it cannot be cancelled there. If it was entered or removed in Tally by hand, check Tally and press Done by hand', ...where]);
+  }
+}
 
 // ---------- screens ----------
 
@@ -415,6 +474,7 @@ async function entriesWithProblems(s) {
   if (pending.length) {
     const [names, company] = [await nameMap(), await companySettings()];
     for (const e of pending) {
+      if (e.find) continue; // only looks something up in Tally
       const blocked = await blockedReason(e, s, names, company);
       if (blocked) { e.status = 'BLOCKED'; e.error = blocked; }
     }
@@ -456,7 +516,7 @@ export const retry = (d, user) => settle(d, `INSERT INTO tally_sync (state, next
 
 /** The accountant entered (or cancelled) it in Tally by hand: never send it. */
 export const byHand = (d, user) => settle(d, `INSERT INTO tally_sync (state, done_by, sent_at, doc_type, doc_id, action) VALUES ('BY_HAND', ?, NOW(), ?, ?, ?)
-  ON DUPLICATE KEY UPDATE state = 'BY_HAND', done_by = VALUES(done_by), sent_at = NOW(), lease_until = NULL, next_try_at = NULL`, [user.id], user, 'TALLY_BY_HAND');
+  ON DUPLICATE KEY UPDATE state = 'BY_HAND', done_by = VALUES(done_by), sent_at = NOW(), lease_until = NULL, next_try_at = NULL, unsure = 0`, [user.id], user, 'TALLY_BY_HAND');
 
 /** What was sent and what Tally answered, for one entry. */
 export async function entryDetail(t, id) {
