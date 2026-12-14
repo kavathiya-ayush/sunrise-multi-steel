@@ -2,12 +2,16 @@ import express, { Router } from 'express';
 import { UPLOAD_TYPES, MAX_FILE_BYTES } from '../services/fileService.js';
 import { authenticate, allow } from '../middleware/auth.js';
 import {
-  auth, userCtl, materialCtl, stockCtl, supplierCtl, purchaseCtl, paymentCtl, expenseCtl, labourCtl, settingsCtl, dashboardCtl, reportCtl, backupCtl, phoneCtl, billetCtl,
+  auth, userCtl, materialCtl, stockCtl, supplierCtl, purchaseCtl, paymentCtl, expenseCtl, labourCtl, settingsCtl, dashboardCtl, reportCtl, backupCtl, phoneCtl, billetCtl, tallyCtl,
 } from '../controllers/index.js';
+import { helperAuth } from '../services/tallyService.js';
 
 const r = Router();
 
 r.post('/auth/login', auth.login);
+// The Tally helper program signs in with its own code (Settings > Tally), not a user login.
+r.get('/tally/helper/work', helperAuth, tallyCtl.work);
+r.post('/tally/helper/results', helperAuth, express.json({ limit: '25mb' }), tallyCtl.results);
 r.use(authenticate); // everything below needs a valid token
 r.get('/auth/me', auth.me);
 r.post('/auth/change-password', auth.changePassword);
@@ -90,6 +94,18 @@ r.put('/settings', allow('settings.manage'), settingsCtl.update);
 r.get('/backups', allow('settings.manage'), backupCtl.status);
 r.get('/phone-setup', allow('phones.setup'), phoneCtl.info);
 r.post('/backups/run', allow('settings.manage'), backupCtl.run);
+
+r.get('/tally', allow('tally.manage'), tallyCtl.overview);
+r.put('/tally/settings', allow('tally.manage'), tallyCtl.updateSettings);
+r.post('/tally/helper-code', allow('tally.manage'), tallyCtl.newCode);
+r.get('/tally/helper-file', allow('tally.manage'), tallyCtl.helperFile);
+r.post('/tally/refresh-names', allow('tally.manage'), tallyCtl.refreshNames);
+r.get('/tally/names', allow('tally.manage'), tallyCtl.names);
+r.put('/tally/names', allow('tally.manage'), tallyCtl.setName);
+r.get('/tally/entries', allow('tally.manage'), tallyCtl.entries);
+r.get('/tally/entries/:type/:id', allow('tally.manage'), tallyCtl.entry);
+r.post('/tally/entries/retry', allow('tally.manage'), tallyCtl.retry);
+r.post('/tally/entries/by-hand', allow('tally.manage'), tallyCtl.byHand);
 
 r.get('/reports', reportCtl.catalog);
 r.get('/reports/:key', reportCtl.run); // permission checked per report group

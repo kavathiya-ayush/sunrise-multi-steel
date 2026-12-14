@@ -46,6 +46,7 @@ export const SECTIONS = [
     { to: '/users', label: 'Users', perm: 'users.manage' },
     { to: '/settings/phones', label: 'Phones', perm: 'phones.setup' },
     { to: '/settings/backups', label: 'Backups', perm: 'settings.manage' },
+    { to: '/settings/tally', label: 'Tally', perm: 'tally.manage' },
   ] },
 ];
 

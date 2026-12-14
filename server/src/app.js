@@ -17,11 +17,11 @@ app.use(helmet({
   strictTransportSecurity: false, // the app is reached by IP address on the plant network
 }));
 app.use(cors({ origin: env.corsOrigin }));
-app.use(express.json({ limit: '1mb' }));
+app.use((req, res, next) => (req.path === '/api/tally/helper/results' ? next() : express.json({ limit: '1mb' })(req, res, next)));
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
 // Anything saved (not a login) schedules an instant backup copy.
 app.use('/api', (req, res, next) => {
-  if (req.method !== 'GET' && req.path !== '/auth/login') res.on('finish', () => { if (res.statusCode < 400) dataChanged(); });
+  if (req.method !== 'GET' && req.path !== '/auth/login' && !req.path.startsWith('/tally/helper/')) res.on('finish', () => { if (res.statusCode < 400) dataChanged(); });
   next();
 });
 app.use('/api', routes);

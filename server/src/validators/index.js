@@ -214,3 +214,31 @@ export const settingsSchema = z.object({
   departments: labelList.min(1, 'Keep at least one department'),
   locations: labelList,
 });
+
+const ledgerName = z.string().trim().max(150, 'Use 150 letters or fewer');
+export const tallySettingsSchema = z.object({
+  enabled: z.boolean(),
+  company_name: z.string().trim().max(150).optional().nullable(),
+  start_date: date.optional().nullable(),
+  purchase_mode: z.enum(['items', 'accounts']),
+  config: z.object({
+    purchase_ledger: ledgerName, cgst_ledger: ledgerName, sgst_ledger: ledgerName, igst_ledger: ledgerName,
+    gst_default: z.enum(['local', 'interstate']), other_charges_ledger: ledgerName,
+    cash_ledger: ledgerName, bank_ledger: ledgerName, salary_ledger: ledgerName, advance_ledger: ledgerName,
+    godown: ledgerName, bill_wise: z.boolean(),
+    purchase_vch: ledgerName, payment_vch: ledgerName, journal_vch: ledgerName,
+    units: z.object({ KG: ledgerName, MT: ledgerName, Litre: ledgerName, Nos: ledgerName }).partial(),
+  }).partial(),
+}).refine((d) => !d.enabled || d.company_name, { path: ['company_name'], message: 'Enter the company name exactly as it shows in Tally' });
+
+export const tallyNameSchema = z.object({
+  kind: z.enum(['supplier', 'material', 'expense_type', 'payment_mode', 'account', 'labourer']),
+  ref: z.union([z.string(), z.number()]).transform(String),
+  tally_name: z.string().trim().max(150, 'Use 150 letters or fewer'),
+});
+
+export const tallyEntrySchema = z.object({
+  doc_type: z.enum(['purchase', 'payment', 'expense', 'labour']),
+  doc_id: z.coerce.number().int().positive(),
+  action: z.enum(['create', 'cancel']),
+});

@@ -18,6 +18,9 @@ import { query as dbQuery } from '../config/db.js';
 import { dashboard as dashboardData } from '../services/dashboardService.js';
 import * as reports from '../services/reportService.js';
 import { can } from '../config/permissions.js';
+import * as tally from '../services/tallyService.js';
+import { changed as dataChanged } from '../services/liveBackupService.js';
+import { fileURLToPath } from 'node:url';
 
 const id = (req) => Number(req.params.id);
 const reason = (req) => V.cancelSchema.parse(req.body).reason;
@@ -169,6 +172,28 @@ export const phoneCtl = {
     const fingerprint = await certs.caFingerprint().catch(() => null);
     res.json({ ips: certs.lanAddresses(), httpsPort: env.httpsPort, httpPort: env.httpPort, secure: req.secure, fingerprint, publicUrl: env.publicUrl });
   },
+};
+
+export const tallyCtl = {
+  // The helper on the Tally PC (its own code, not a login)
+  work: async (req, res) => res.json(await tally.work({ tallyUp: req.query.tally === 'up', version: req.query.v, error: req.query.error })),
+  results: async (req, res) => {
+    const r = await tally.results(req.body || {});
+    if (r.changed) dataChanged(); // entries now marked as in Tally: keep the instant backup current
+    res.json({ ok: true });
+  },
+  helperFile: (_req, res) => res.download(fileURLToPath(new URL('../../../tally-helper/sunrise-tally-helper.mjs', import.meta.url)), 'sunrise-tally-helper.mjs'),
+  // Screens
+  overview: async (_req, res) => res.json(await tally.overview()),
+  updateSettings: async (req, res) => res.json(await tally.updateSettings(V.tallySettingsSchema.parse(req.body), req.user)),
+  newCode: async (req, res) => res.json(await tally.newHelperCode(req.user)),
+  refreshNames: async (_req, res) => res.json(await tally.askForNames()),
+  names: async (_req, res) => res.json(await tally.listNames()),
+  setName: async (req, res) => res.json(await tally.setName(V.tallyNameSchema.parse(req.body), req.user)),
+  entries: async (req, res) => res.json(await tally.listEntries(req.query)),
+  entry: async (req, res) => res.json(await tally.entryDetail(req.params.type, req.params.id)),
+  retry: async (req, res) => res.json(await tally.retry(V.tallyEntrySchema.parse(req.body), req.user)),
+  byHand: async (req, res) => res.json(await tally.byHand(V.tallyEntrySchema.parse(req.body), req.user)),
 };
 
 export const backupCtl = {

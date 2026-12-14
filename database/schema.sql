@@ -6,7 +6,7 @@ CREATE DATABASE IF NOT EXISTS steel_plant CHARACTER SET utf8mb4 COLLATE utf8mb4_
 USE steel_plant;
 
 SET FOREIGN_KEY_CHECKS = 0;
-DROP TABLE IF EXISTS billet_entries, billet_sizes, backup_runs, audit_logs, purchase_files, labour_payments, labourers, expenses, expense_types, payment_allocations, payments, supplier_opening_balances,
+DROP TABLE IF EXISTS tally_sync, tally_names, tally_settings, billet_entries, billet_sizes, backup_runs, audit_logs, purchase_files, labour_payments, labourers, expenses, expense_types, payment_allocations, payments, supplier_opening_balances,
   stock_adjustments, stock_transactions, purchase_items, purchases, suppliers, materials,
   material_categories, doc_sequences, company_settings, users;
 SET FOREIGN_KEY_CHECKS = 1;
@@ -415,6 +415,58 @@ CREATE TABLE labour_payments (
   INDEX idx_labour_pay_worker (labourer_id, salary_month)
 );
 
+-- Tally link. A helper program on the PC running TallyPrime asks this app for entries to send,
+-- posts them to Tally on that PC and reports back. Which entries still need sending is worked out
+-- from the entries themselves (they are only ever added or cancelled), so nothing is queued here.
+CREATE TABLE tally_settings (
+  id                 TINYINT PRIMARY KEY DEFAULT 1,
+  enabled            TINYINT(1) NOT NULL DEFAULT 0,
+  company_name       VARCHAR(150) NULL,          -- exactly as in Tally
+  start_date         DATE NULL,                  -- entries dated before this are never sent
+  purchase_mode      ENUM('items','accounts') NOT NULL DEFAULT 'items',
+  config             TEXT NOT NULL,              -- JSON: ledger names, voucher types, units, godown
+  helper_code_hash   CHAR(64) NULL,              -- sha256 of the helper's code; the code itself is shown once
+  helper_seen_at     DATETIME NULL,
+  helper_info        TEXT NULL,                  -- JSON: helper version, Tally reachable, last error
+  tally_companies    TEXT NULL,                  -- JSON: companies open in Tally, as last seen
+  tally_names        MEDIUMTEXT NULL,            -- JSON: ledgers, stock items, units, godowns, voucher types
+  names_at           DATETIME NULL,
+  names_wanted       TINYINT(1) NOT NULL DEFAULT 1,
+  updated_at         DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CHECK (id = 1)
+);
+
+-- What Tally calls our suppliers, materials, expense types, payment modes/accounts and labourers.
+-- No row = the same name as in this app (or the default ledger in tally_settings).
+CREATE TABLE tally_names (
+  kind        ENUM('supplier','material','expense_type','payment_mode','account','labourer') NOT NULL,
+  ref         VARCHAR(100) NOT NULL,             -- the id (supplier, material, labourer) or the name
+  tally_name  VARCHAR(150) NOT NULL,
+  updated_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (kind, ref)
+);
+
+-- One row per entry and action once it has been handed to the helper.
+CREATE TABLE tally_sync (
+  id            INT AUTO_INCREMENT PRIMARY KEY,
+  doc_type      ENUM('purchase','payment','expense','labour') NOT NULL,
+  doc_id        INT NOT NULL,
+  action        ENUM('create','cancel') NOT NULL,
+  state         ENUM('SENDING','SENT','FAILED','BY_HAND') NOT NULL,
+  attempts      INT NOT NULL DEFAULT 0,
+  lease_until   DATETIME NULL,                   -- SENDING: hand it out again after this
+  next_try_at   DATETIME NULL,                   -- FAILED: try again from this time
+  last_error    VARCHAR(1000) NULL,
+  tally_vch_id  VARCHAR(40) NULL,
+  request_xml   MEDIUMTEXT NULL,
+  response_xml  MEDIUMTEXT NULL,
+  sent_at       DATETIME NULL,
+  done_by       INT NULL,                        -- BY_HAND: who marked it
+  updated_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_tally_sync (doc_type, doc_id, action),
+  FOREIGN KEY (done_by) REFERENCES users(id)
+);
+
 CREATE TABLE audit_logs (
   id         BIGINT AUTO_INCREMENT PRIMARY KEY,
   user_id    INT NULL,
@@ -442,3 +494,5 @@ INSERT INTO expense_types (name) VALUES
 INSERT INTO material_categories (name) VALUES
   ('MS SCRAP RAW MATERIALS'),('OTHER RAW MATERIALS'),('OTHER SCRAP'),
   ('Furnace Consumables'),('Furnace Stores'),('Laboratory Consumables');
+
+INSERT INTO tally_settings (id, config) VALUES (1, '{}');

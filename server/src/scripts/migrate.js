@@ -32,11 +32,13 @@ try {
 
   // New tables exactly as schema.sql defines them.
   const schema = await readFile(new URL('../../../database/schema.sql', import.meta.url), 'utf8');
-  for (const table of ['expense_types', 'expenses', 'labourers', 'labour_payments', 'purchase_files', 'backup_runs', 'billet_sizes', 'billet_entries']) {
+  for (const table of ['expense_types', 'expenses', 'labourers', 'labour_payments', 'purchase_files', 'backup_runs', 'billet_sizes', 'billet_entries', 'tally_settings', 'tally_names', 'tally_sync']) {
     const ddl = schema.match(new RegExp(`CREATE TABLE ${table} \\([\\s\\S]*?\\n\\);`))[0].replace('CREATE TABLE', 'CREATE TABLE IF NOT EXISTS');
     await conn.query(ddl);
     console.log(`Table ${table} ready`);
   }
+
+  await conn.query("INSERT IGNORE INTO tally_settings (id, config) VALUES (1, '{}')");
 
   // A cancelled purchase must not block re-entering its invoice number: unique only while it counts.
   // Each step checks first, so a run that stopped half way finishes cleanly next time.

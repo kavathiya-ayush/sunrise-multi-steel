@@ -41,6 +41,7 @@ export const PERMISSIONS = {
   'reports.purchase':    ALL,
   'reports.payment':     BOSS,
   'reports.expense':     BOSS,
+  'tally.manage':        BOSS,          // the Tally link: settings, names, what was sent
   'users.manage':        ['ADMIN'],
   'settings.manage':     ['ADMIN'],
 };

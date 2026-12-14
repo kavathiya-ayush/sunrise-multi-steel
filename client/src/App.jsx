@@ -9,6 +9,7 @@ import { LoginPage } from './pages/LoginPage';
 import { UsersPage } from './pages/UsersPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { BackupsPage } from './pages/BackupsPage';
+import { TallyPage } from './pages/TallyPage';
 import { BilletEntriesPage, BilletStockPage } from './features/billets/BilletPages';
 import { PhonesPage } from './pages/PhonesPage';
 import { DashboardPage } from './features/dashboard/DashboardPage';
@@ -105,6 +106,7 @@ export default function App() {
                 <Route path="users" element={page('users.manage', <UsersPage />)} />
                 <Route path="settings/phones" element={page('phones.setup', <PhonesPage />)} />
                 <Route path="settings/backups" element={page('settings.manage', <BackupsPage />)} />
+                <Route path="settings/tally/*" element={page('tally.manage', <TallyPage />)} />
               </Route>
               <Route path="*" element={<EmptyState title="Page not found" text="Use the menu to find what you need" />} />
             </Route>

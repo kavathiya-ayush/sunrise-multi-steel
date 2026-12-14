@@ -142,6 +142,10 @@ Workers can use their Android phones on the plant Wi-Fi: Goods received with **T
 
 Ports: `HTTPS_PORT` (5443) and `HTTP_PORT` (5080) in `.env`. The http port only serves the setup page and the certificate, and sends everything else to https.
 
+## Tally
+
+Purchase bills, supplier payments, expenses and labour payments can go into TallyPrime by themselves, and a cancel in the app cancels the voucher in Tally. A small helper on the Tally PC asks the app for new entries and passes them to Tally on that PC, so Tally's port is never opened to the network. Set it up under **Settings → Tally**; the full guide, and what to check on a test company first, is in [TALLY.md](TALLY.md).
+
 ## Backups
 
 **Instant copy after every entry.** A few seconds after anything is saved (an entry, a bill photo, a cancel, a setting), the app copies the whole database again and brings the bill files up to date. The copy goes to `C:\Sunrise-Backups\latest\steel_plant_latest.sql.gz`, and to the same place on the USB drive when it is plugged in. Each new copy replaces the last one, but only once it is complete and written to the disk, so a power cut in the middle never leaves you without a copy. It takes about a second. **Settings → Backups** shows when it was last updated. The instant copy runs only in the office app (`npm start` / autostart), never in tests.
@@ -209,6 +213,7 @@ The tests use a separate database, `steel_plant_test`, which they recreate on ev
 - Backup: the copy restores with every row, bill files are copied once, old copies are pruned while the newest 7 stay.
 - Bill files: photos and PDFs are checked by their content (a renamed text file is refused), the 10 MB limit holds, only logged-in users can open them, and only a Manager or Admin removes them.
 - A purchase can't be cancelled while payments are applied or after its stock has been issued.
+- Tally (`tally.test.js`): the real helper and app against a stand-in TallyPrime that refuses unbalanced vouchers and unknown names. Bills, payments, expenses and labour arrive once each with the right GST split and units; a lost answer never makes a second voucher; cancels cancel; a missing name holds the entry with the reason; nothing is sent while the company is closed or before the start date; workers can't see it.
 
 ---
 
@@ -226,7 +231,7 @@ The menu has nine entries. Related pages sit as tabs at the top of each one.
 | Expenses | One list with **Add expense** and **Expense types** buttons |
 | Labour salary | Salary and advances · Labourers (Admin and Manager only) |
 | Reports | Stock reports · Purchase reports · Payment reports · Expense reports |
-| Settings | Company settings · Users |
+| Settings | Company settings · Users · Phones · Backups · Tally |
 
 Each role sees only the entries and tabs it may use. Every table has one **Download** button for Excel, PDF and print.
 
@@ -329,7 +334,8 @@ server/                 Express API
   uploads/              bill photos and PDFs (not in git; back it up)
   certs/                this computer's HTTPS certificates (not in git; back it up)
   logs/                 app.log when started at log-on
-  test/                 decimal and end-to-end workflow tests
+  test/                 decimal, end-to-end workflow and Tally tests
+tally-helper/           the small program for the Tally PC (see TALLY.md)
 database/schema.sql     tables, keys, constraints, indexes
 database/seed.sql       the plant's stock items (codes, names, categories)
 .env.example            every setting, with comments
