@@ -273,6 +273,7 @@ The full description is in [TALLY.md](TALLY.md). Short version:
 
 - Every voucher's narration starts with the app's number (*PUR-2026-00012 from the Sunrise app ...*). **Do not change that start**; the app uses it to find the voucher again.
 - Do not enter in Tally by hand what the app sends. If you had to, press **Done by hand** on that entry so it is never sent.
+- A voucher Tally refuses is kept in Tally under **Data → All Exceptions** (Gateway shows *(e) Data exceptions exist*). Fix the reason and press **Retry** in the app; it completes that voucher. Before entering it by hand instead, delete it from that list.
 
 ---
 

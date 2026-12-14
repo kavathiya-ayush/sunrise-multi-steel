@@ -421,3 +421,23 @@ test('entries dated before the start date are never sent', async () => {
   assert.equal(await entry('expense', old.id), undefined);
   assert.equal(await vch('expense', old.id), undefined);
 });
+
+test('a refused cancel looks the voucher up again before it is tried again', async () => {
+  const day = (await ok('GET', '/dashboard')).today;
+  const e = await ok('POST', '/expenses', { expense_date: day, expense_type: 'Electricity', amount: '55', payment_mode: 'Cash' }, 'store');
+  await syncAll(3);
+  await ok('POST', `/expenses/${e.id}/cancel`, { reason: 'Wrong amount' }, 'manager');
+  // As if the voucher's MasterID changed in Tally (say, the company was restored from a backup): the one kept points nowhere.
+  await pool.query("INSERT INTO tally_sync (doc_type, doc_id, action, state, tally_vch_id, tally_type, tally_date, next_try_at) VALUES ('expense', ?, 'cancel', 'FAILED', '9999', 'Payment', ?, NOW())", [e.id, day]);
+  const sent = tally.imports;
+  await syncAll(2);
+  assert.equal(tally.imports, sent + 1); // the one cancel, refused
+  const [[row]] = await pool.query("SELECT state, tally_vch_id FROM tally_sync WHERE doc_type = 'expense' AND doc_id = ? AND action = 'cancel'", [e.id]);
+  assert.equal(row.state, 'FAILED');
+  assert.equal(row.tally_vch_id, null);
+  // Next try (Retry, or the wait is over): looked up first, then cancelled by the right MasterID.
+  await pool.query("UPDATE tally_sync SET next_try_at = NOW() WHERE doc_type = 'expense' AND doc_id = ? AND action = 'cancel'", [e.id]);
+  await syncAll(3);
+  assert.equal((await entry('expense', e.id)).status, 'CANCELLED_IN_TALLY');
+  assert.equal((await vch('expense', e.id)).cancelled, true);
+});

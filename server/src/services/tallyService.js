@@ -390,7 +390,9 @@ export const results = ({ results: list = [] }) => serial(async () => {
       [(res.companyNotOpen ? 'The company is not open in Tally' : res.messages.join('; ')).slice(0, 1000), keep, docType, docId, action]);
     } else {
       // Tally refused it. Wait longer each time (2, 4, 8 ... up to 60 minutes); Retry sends it at once.
-      await query(`UPDATE tally_sync SET state = 'FAILED', lease_until = NULL, attempts = attempts + 1, unsure = 0,
+      // A refused cancel forgets the MasterID, so the next try looks the voucher up again first: a real Tally
+      // keeps an empty voucher among its exceptions for every cancel aimed at a voucher it cannot find.
+      await query(`UPDATE tally_sync SET state = 'FAILED', lease_until = NULL, attempts = attempts + 1, unsure = 0${action === 'cancel' ? ', tally_vch_id = NULL' : ''},
         next_try_at = NOW() + INTERVAL LEAST(60, POW(2, attempts + 1)) MINUTE, last_error = ?, response_xml = ?
         WHERE doc_type = ? AND doc_id = ? AND action = ?`,
       [res.messages.join('; ').slice(0, 1000) || 'Tally refused it', keep, docType, docId, action]);

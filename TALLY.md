@@ -77,7 +77,7 @@ Purchase bills, supplier payments, expenses and labour payments entered in the S
 
 3. **Names:** the app reads Tally's ledgers and stock items within a minute. Fix every row marked *Not in Tally*: pick the Tally name from the list, or create the ledger in Tally and press **Read from Tally again**. Use **Only ones to fix** to see just those.
 4. Switch **Send entries to Tally** on.
-5. **Entries** shows each entry's state: *Waiting*, *In Tally*, *On hold* (a name is missing in Tally, or a payment waits for its bill), *Refused by Tally* (with Tally's reason). **Retry** sends it again after you fix the cause. **Done by hand** marks one you entered in Tally yourself, so it is never sent.
+5. **Entries** shows each entry's state: *Waiting*, *In Tally*, *On hold* (a name is missing in Tally, or a payment waits for its bill), *Refused by Tally* (with Tally's reason). **Retry** sends it again after you fix the cause. **Done by hand** marks one you entered in Tally yourself, so it is never sent (delete Tally's parked copy of a refused one first, see Troubleshooting).
 
 **Other helper settings:**
 - `--tally http://localhost:9001` if TallyPrime uses another port.
@@ -108,7 +108,7 @@ Check:
 | TallyPrime "not open, with its server on" | Open TallyPrime; check F1 → Settings → Connectivity (Server, port 9000). |
 | Company "not open in Tally" | Open that company, or fix the name in Settings to match Tally exactly. |
 | *On hold* | The reason says what is missing. A name: Settings → Tally → Names, choose the Tally name, or create it in Tally and press Read from Tally again. "Waits for bill ...": that bill goes first; fix the bill and the payment follows. |
-| *Refused by Tally* | Read Tally's reason in the Entries list or under Details, fix it in Tally or in Names, then Retry. |
+| *Refused by Tally* | Read Tally's reason in the Entries list or under Details, fix it in Tally or in Names, then Retry. Tally keeps a refused voucher parked under **Data → All Exceptions → Import** (Gateway of Tally shows *(e) Data exceptions exist*). Retry completes that same parked voucher, so no second copy is made. If you enter the entry in Tally by hand instead, first delete the parked one there (open it in that list, Alt+D), then press **Done by hand**. |
 | *Refused*: "Not found in Tally, so it cannot be cancelled there" | Someone deleted the voucher in Tally, or changed the start of its narration. Cancel it in Tally by hand, then press **Done by hand**. |
 | *Refused*: "Voucher date is missing" | TallyPrime in **Educational mode** (no licence) only takes vouchers dated the 1st, 2nd or 31st of a month. A licensed Tally takes every date. |
 | "its security certificate is not trusted" in `helper.log` | The helper uses the office Wi-Fi address without the certificate. Run `setup` again with `--ca sunrise-ca.crt` (see Other helper settings). |
