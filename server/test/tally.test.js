@@ -2,7 +2,8 @@
 // The stand-in answers like Tally's XML server does and is strict where Tally is strict:
 // every voucher must add up to zero, signs must match debit/credit, names must exist in its lists,
 // the company must be open. Like the real TallyPrime (checked on a real one), it numbers vouchers itself and
-// does not keep our REMOTEID, so sending a voucher twice makes two: the app must look before it re-sends.
+// cancels by MasterID. The real one also matches our REMOTEID when a voucher is sent again; this stand-in
+// deliberately does not (sending twice makes two), so the tests prove the app's look-up alone prevents copies.
 // It cannot prove the real Tally accepts every field; that is checked on a test company (see TALLY.md).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -56,28 +57,29 @@ const escx = (v) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 function findAnswer(xml) {
   const m = xml.match(/\$\$StringPart:\$Narration:0:(\d+) = "([^"]*)"/);
   const mark = unesc(m[2]);
-  const rows = tally.vouchers.filter((v) => v.narration.slice(0, Number(m[1])) === mark).map((v) => `<VOUCHER REMOTEID="x-${v.no}" VCHTYPE="${escx(v.type)}">`
+  const day = (xml.match(/<SVFROMDATE>(\d{8})</) || [])[1];
+  const rows = tally.vouchers.filter((v) => (!day || v.date === day) && v.narration.slice(0, Number(m[1])) === mark).map((v) => `<VOUCHER REMOTEID="x-${v.no}" VCHTYPE="${escx(v.type)}">`
     + `<DATE TYPE="Date">${v.date}</DATE><NARRATION TYPE="String">${escx(v.narration)}</NARRATION><VOUCHERTYPENAME>${escx(v.type)}</VOUCHERTYPENAME>`
     + `<VOUCHERNUMBER>${v.no}</VOUCHERNUMBER><MASTERID TYPE="Number"> ${tally.vouchers.indexOf(v) + 1}</MASTERID><ISCANCELLED TYPE="Logical">${v.cancelled ? 'Yes' : 'No'}</ISCANCELLED></VOUCHER>`);
   return `<ENVELOPE><HEADER><VERSION>1</VERSION><STATUS>1</STATUS></HEADER><BODY><DESC></DESC><DATA><COLLECTION>${rows.join('')}</COLLECTION></DATA></BODY></ENVELOPE>`;
 }
 const answer = (r) => `<RESPONSE><CREATED>${r.created || 0}</CREATED><ALTERED>${r.altered || 0}</ALTERED><DELETED>0</DELETED><LASTVCHID>${r.id || 0}</LASTVCHID>`
-  + `<LASTMID>0</LASTMID><COMBINED>0</COMBINED><IGNORED>0</IGNORED><ERRORS>${r.error ? 1 : 0}</ERRORS><CANCELLED>${r.cancelled || 0}</CANCELLED><EXCEPTIONS>0</EXCEPTIONS>`
-  + `${r.error ? `<LINEERROR>${r.error}</LINEERROR>` : ''}</RESPONSE>`;
+  + `<LASTMID>0</LASTMID><COMBINED>0</COMBINED><IGNORED>0</IGNORED><ERRORS>${r.error ? 1 : 0}</ERRORS><CANCELLED>${r.cancelled || 0}</CANCELLED><EXCEPTIONS>${r.exception ? 1 : 0}</EXCEPTIONS>`
+  + `${r.error || r.exception ? `<LINEERROR>${r.error || r.exception}</LINEERROR>` : ''}</RESPONSE>`;
 const list = (tag, names) => `<ENVELOPE><HEADER><VERSION>1</VERSION><STATUS>1</STATUS></HEADER><BODY><DESC></DESC><DATA><COLLECTION>${
   names.map((n) => `<${tag} NAME="${n.replace(/&/g, '&amp;')}" RESERVEDNAME=""><PARENT TYPE="String">Group</PARENT></${tag}>`).join('')}</COLLECTION></DATA></BODY></ENVELOPE>`;
 
 function importVoucher(xml) {
   const company = (xml.match(/<SVCURRENTCOMPANY>([^<]*)</) || [])[1];
   if (!tally.open.includes(company)) return answer({ error: `Could not set 'SVCurrentCompany' to '${company}'` });
-  const cancel = xml.match(/<VOUCHER DATE="(\d+)-(\w+)-(\d+)" TAGNAME="Voucher Number" TAGVALUE="([^"]*)" VCHTYPE="([^"]+)" ACTION="Cancel"/);
+  // Like the real one: a cancel names the voucher by its MasterID; an unknown one is refused.
+  const cancel = xml.match(/<VOUCHER DATE="[^"]*" TAGNAME="MasterID" TAGVALUE="(\d+)" VCHTYPE="[^"]+" ACTION="Cancel"/);
   if (cancel) {
-    const [, d, mon, y, no, type] = cancel;
-    const date = `${y}${String(MONTHS.indexOf(mon) + 1).padStart(2, '0')}${d.padStart(2, '0')}`;
-    const v = tally.vouchers.find((x) => x.no === no && x.type === type && x.date === date);
-    if (!v) return answer({ error: 'Voucher does not exist' });
+    const v = tally.vouchers[Number(cancel[1]) - 1];
+    if (!v) return answer({ exception: 'The date 0-0-0 is Out of Range!' });
     v.cancelled = true;
-    return answer({ cancelled: 1 });
+    const cancelledId = Number(cancel[1]);
+    return answer({ altered: 1, id: cancelledId });
   }
   const vchType = unesc(xml.match(/<VOUCHER [^>]*VCHTYPE="([^"]+)" ACTION="Create"/)[1]);
   if (!has(tally.vchtypes, vchType)) return answer({ error: `Voucher type '${vchType}' does not exist` });
@@ -105,7 +107,7 @@ function importVoucher(xml) {
     total += money(value);
   }
   if (total !== 0) return answer({ error: `Voucher totals do not match (difference ${total / 100})` });
-  // Tally's own number, per voucher type; our REMOTEID and VOUCHERNUMBER are not kept.
+  // Tally's own number, per voucher type; our VOUCHERNUMBER is ignored (and, unlike the real one, our REMOTEID too).
   const no = String(tally.vouchers.filter((v) => v.type === vchType).length + 1);
   const narration = unesc((xml.match(/<NARRATION>([^<]*)</) || [])[1] || '');
   tally.vouchers.push({ no, type: vchType, date: xml.match(/<DATE>(\d{8})</)[1], narration, xml, cancelled: false });
@@ -220,9 +222,21 @@ test('entries made in the app reach Tally as balanced vouchers, once each', asyn
     items: ['Scrap', 'Ramming mass'], units: ['MT', 'Kgs'], godowns: ['Main Location'], vchtypes: ['Purchase', 'Payment', 'Journal'],
   });
 
+  // Nothing goes before the app has Tally's names to check against.
   const before = await ok('GET', '/tally');
-  assert.equal(before.counts.WAITING, 5);
-  assert.equal(before.counts.BLOCKED, 1); // the payment waits for its bill
+  assert.equal(before.counts.BLOCKED, 6);
+  assert.match((await entry('expense', ids.expense)).error, /read the ledger names/);
+  // Round 1 finds the open company, round 2 reads the names; neither may send a voucher.
+  for (let i = 0; i < 2; i++) {
+    const r = await helper.cycle(helperConfig, { outbox });
+    assert.equal(r.sent + r.failed, 0);
+  }
+  assert.equal(tally.vouchers.length, 0);
+
+  // Once the names are in, the payment still waits for its bill.
+  const named = await ok('GET', '/tally');
+  assert.equal(named.counts.WAITING, 5);
+  assert.equal(named.counts.BLOCKED, 1);
   assert.match((await entry('payment', ids.payment)).error, /Waits for bill PUR-/);
   await syncAll();
 
@@ -282,6 +296,9 @@ test('cancelling in the app cancels in Tally; a cancel before sending sends noth
   await syncAll(3);
   assert.equal((await entry('expense', ids.expense)).status, 'CANCELLED_IN_TALLY');
   assert.equal((await vch('expense', ids.expense)).cancelled, true);
+  // Only that voucher: a real TallyPrime, asked by voucher number, cancelled the Purchase no. 1 of the same day instead.
+  assert.equal(tally.vouchers.filter((v) => v.cancelled).length, 1);
+  assert.equal((await vch('purchase', ids.bill)).cancelled, false);
 
   const day = (await ok('GET', '/dashboard')).today;
   const late = await ok('POST', '/expenses', { expense_date: day, expense_type: 'Electricity', amount: '10', payment_mode: 'Cash' }, 'store');

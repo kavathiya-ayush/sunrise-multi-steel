@@ -2,8 +2,9 @@
 // A pretend TallyPrime for trying the Tally link without Tally (or without touching a real company).
 // It answers the helper the way TallyPrime's XML server does and is strict where Tally is strict:
 // a voucher must add up to zero, every ledger / stock item / unit / voucher type must exist, the company
-// must be the open one. Like the real TallyPrime, it numbers vouchers itself and does not keep the app's
-// REMOTEID, and it answers the app's "find" request (vouchers whose narration starts with a document number).
+// must be the open one. Like the real TallyPrime, it numbers vouchers itself, cancels by MasterID, and answers
+// the app's "find" request (vouchers whose narration starts with a document number). Unlike the real one it
+// does not match the app's REMOTEID, so a voucher sent twice shows twice here.
 // Open http://localhost:9090 in a browser for its Day Book, and to add ledgers or stock items.
 //
 //   node tally-helper/pretend-tally.mjs [port] [company name]
@@ -29,7 +30,7 @@ const unesc = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quo
 const html = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 const answer = (r) => `<RESPONSE><CREATED>${r.created || 0}</CREATED><ALTERED>${r.altered || 0}</ALTERED><DELETED>0</DELETED>`
   + `<LASTVCHID>${r.id || 0}</LASTVCHID><LASTMID>0</LASTMID><COMBINED>0</COMBINED><IGNORED>0</IGNORED><ERRORS>${r.error ? 1 : 0}</ERRORS>`
-  + `<CANCELLED>${r.cancelled || 0}</CANCELLED><EXCEPTIONS>0</EXCEPTIONS>${r.error ? `<LINEERROR>${html(r.error)}</LINEERROR>` : ''}</RESPONSE>`;
+  + `<CANCELLED>${r.cancelled || 0}</CANCELLED><EXCEPTIONS>${r.exception ? 1 : 0}</EXCEPTIONS>${r.error || r.exception ? `<LINEERROR>${html(r.error || r.exception)}</LINEERROR>` : ''}</RESPONSE>`;
 const list = (tag, names) => `<ENVELOPE><HEADER><VERSION>1</VERSION><STATUS>1</STATUS></HEADER><BODY><DESC></DESC><DATA><COLLECTION>${
   names.map((n) => `<${tag} NAME="${n.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}" RESERVEDNAME=""><PARENT TYPE="String">Group</PARENT></${tag}>`).join('')
 }</COLLECTION></DATA></BODY></ENVELOPE>`;
@@ -37,7 +38,8 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 function findAnswer(xml) {
   const m = xml.match(/\$\$StringPart:\$Narration:0:(\d+) = "([^"]*)"/);
   const mark = m ? unesc(m[2]) : null;
-  const rows = tally.vouchers.filter((v) => mark !== null && v.narration.slice(0, Number(m[1])) === mark).map((v) => `<VOUCHER VCHTYPE="${html(v.type)}">`
+  const day = (xml.match(/<SVFROMDATE>(\d{8})</) || [])[1];
+  const rows = tally.vouchers.filter((v) => (!day || v.date === day) && mark !== null && v.narration.slice(0, Number(m[1])) === mark).map((v) => `<VOUCHER VCHTYPE="${html(v.type)}">`
     + `<DATE TYPE="Date">${v.date}</DATE><NARRATION TYPE="String">${html(v.narration)}</NARRATION><VOUCHERTYPENAME>${html(v.type)}</VOUCHERTYPENAME>`
     + `<VOUCHERNUMBER>${v.no}</VOUCHERNUMBER><MASTERID TYPE="Number"> ${tally.vouchers.indexOf(v) + 1}</MASTERID><ISCANCELLED TYPE="Logical">${v.cancelled ? 'Yes' : 'No'}</ISCANCELLED></VOUCHER>`);
   return `<ENVELOPE><HEADER><VERSION>1</VERSION><STATUS>1</STATUS></HEADER><BODY><DESC></DESC><DATA><COLLECTION>${rows.join('')}</COLLECTION></DATA></BODY></ENVELOPE>`;
@@ -47,15 +49,15 @@ const log = (...a) => console.log(new Date().toLocaleTimeString('en-IN'), ...a);
 function importVoucher(xml) {
   const company = unesc((xml.match(/<SVCURRENTCOMPANY>([^<]*)</) || [])[1] || '');
   if (!tally.open.includes(company)) return answer({ error: `Could not set 'SVCurrentCompany' to '${company}'` });
-  const cancel = xml.match(/<VOUCHER DATE="(\d+)-(\w+)-(\d+)" TAGNAME="Voucher Number" TAGVALUE="([^"]*)" VCHTYPE="([^"]+)" ACTION="Cancel"/);
+  // Like the real one: a cancel names the voucher by its MasterID; an unknown one is refused.
+  const cancel = xml.match(/<VOUCHER DATE="[^"]*" TAGNAME="MasterID" TAGVALUE="(\d+)" VCHTYPE="[^"]+" ACTION="Cancel"/);
   if (cancel) {
-    const [, d, mon, y, no, type] = cancel;
-    const date = `${y}${String(MONTHS.indexOf(mon) + 1).padStart(2, '0')}${d.padStart(2, '0')}`;
-    const v = tally.vouchers.find((x) => x.no === no && x.type === unesc(type) && x.date === date);
-    if (!v) return answer({ error: 'Voucher does not exist' });
-    v.cancelled = true; v.at = new Date();
+    const v = tally.vouchers[Number(cancel[1]) - 1];
+    if (!v) return answer({ exception: 'The date 0-0-0 is Out of Range!' });
+    v.cancelled = true;
+    const cancelledId = Number(cancel[1]); v.at = new Date();
     log(`Cancelled ${v.type} no. ${v.no}`);
-    return answer({ cancelled: 1 });
+    return answer({ altered: 1, id: cancelledId });
   }
   const head = xml.match(/<VOUCHER [^>]*VCHTYPE="([^"]+)" ACTION="Create"/);
   if (!head) return answer({ error: 'No voucher in the request' });

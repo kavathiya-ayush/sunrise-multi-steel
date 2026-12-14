@@ -3,9 +3,16 @@
 //
 // Signs follow Tally: a debit is a negative AMOUNT with ISDEEMEDPOSITIVE Yes, a credit is positive
 // with ISDEEMEDPOSITIVE No, and every voucher adds up to zero.
-// Tally numbers vouchers itself and keeps its own IDs, so every voucher's narration starts with our
-// document number ("PUR-2026-00012 from the Sunrise app"). That is how the app finds it again in Tally:
-// to check whether a send whose answer was lost got through, and to cancel it by Tally's own number.
+// What a real TallyPrime 7.2 did (tried on a test company):
+// - It numbers vouchers itself (Purchase 1, 2 ...) and ignores the VOUCHERNUMBER we send.
+// - It never exports our REMOTEID (it shows its own GUID there), but it does match it on import: the same
+//   voucher sent again alters the one it has ("ALTERED 1") instead of adding a second. So a REMOTEID must
+//   never be reused for another entry, and a test copy of the app must never send to the real company.
+// - A cancel by voucher number matched only number and date: it cancelled the wrong voucher. Cancels go by
+//   MasterID instead (unique; an unknown one is refused).
+// Every voucher's narration starts with our document number ("PUR-2026-00012 from the Sunrise app"). That is
+// how the app finds it in Tally: to check whether a send whose answer was lost got through, and to learn the
+// MasterID for a cancel.
 import * as D from '../../utils/decimal.js';
 
 export const DEFAULT_CONFIG = {
@@ -224,18 +231,25 @@ export function labourVoucher(l, company, cfg) {
   }, company, cfg);
 }
 
-/** Cancel a voucher we sent, by Tally's own number, type and date (found in Tally first). */
-export function cancelVoucher({ docNo, tallyNo, tallyType, tallyDate, reason }, company) {
-  const body = `<VOUCHER DATE="${tdateAttr(tallyDate)}" TAGNAME="Voucher Number" TAGVALUE="${esc(tallyNo)}" VCHTYPE="${esc(tallyType)}" ACTION="Cancel">`
+/** Cancel a voucher we sent, by Tally's MasterID (found in Tally first).
+ *  Not by voucher number: a real TallyPrime matched only number and date, ignored the type, and cancelled a
+ *  Purchase no. 1 instead of the Payment no. 1 of that day. A MasterID is unique in the company, and one that
+ *  does not exist is refused. */
+export function cancelVoucher({ docNo, masterId, tallyType, tallyDate, reason }, company) {
+  if (!/^\d+$/.test(String(masterId || ''))) throw new Error('Tally\'s ID for this voucher is not known, so it is not cancelled');
+  const body = `<VOUCHER DATE="${tdateAttr(tallyDate)}" TAGNAME="MasterID" TAGVALUE="${masterId}" VCHTYPE="${esc(tallyType)}" ACTION="Cancel">`
     + `<NARRATION>${esc(`${marker(docNo)}. Cancelled in the Sunrise app${reason ? `: ${reason}` : ''}`)}</NARRATION></VOUCHER>`;
   return { xml: envelope(company, body), uses: uses() };
 }
 
-/** Ask Tally for the vouchers whose narration starts with our document number. */
-export function findRequest(docNo, company) {
+/** Ask Tally for the vouchers of that day whose narration starts with our document number.
+ *  Only that day is searched, so the request stays light however many vouchers the company has. */
+export function findRequest(docNo, company, date) {
   const mark = marker(docNo);
+  const day = String(date).replace(/-/g, '').slice(0, 8);
   return `<ENVELOPE><HEADER><VERSION>1</VERSION><TALLYREQUEST>Export</TALLYREQUEST><TYPE>Collection</TYPE><ID>SunriseFind</ID></HEADER>`
-    + `<BODY><DESC><STATICVARIABLES><SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT><SVCURRENTCOMPANY>${esc(company)}</SVCURRENTCOMPANY></STATICVARIABLES>`
+    + `<BODY><DESC><STATICVARIABLES><SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT><SVCURRENTCOMPANY>${esc(company)}</SVCURRENTCOMPANY>`
+    + `<SVFROMDATE>${day}</SVFROMDATE><SVTODATE>${day}</SVTODATE></STATICVARIABLES>`
     + `<TDL><TDLMESSAGE><COLLECTION NAME="SunriseFind" ISMODIFY="No"><TYPE>Voucher</TYPE>`
     + `<FETCH>DATE, VOUCHERNUMBER, VOUCHERTYPENAME, MASTERID, ISCANCELLED, NARRATION</FETCH><FILTER>SunriseFindF</FILTER></COLLECTION>`
     + `<SYSTEM TYPE="Formulae" NAME="SunriseFindF">$$StringPart:$Narration:0:${mark.length} = "${esc(mark)}"</SYSTEM>`

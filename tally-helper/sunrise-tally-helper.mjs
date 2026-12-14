@@ -148,7 +148,7 @@ async function round(c, outbox) {
       writeFileSync(outbox, JSON.stringify(results.filter((x) => x.id.startsWith('vch:'))));
       const b = results.at(-1).body || '';
       if (/SVCurrentCompany/.test(b)) continue; // company closed: waits, not refused
-      if (results.at(-1).error || /<LINEERROR>|<ERRORS>\s*[1-9]/.test(b)) failed++; else sent++;
+      if (results.at(-1).error || /<LINEERROR>|<(ERRORS|EXCEPTIONS)>\s*[1-9]/.test(b)) failed++; else sent++;
     }
   }
   if (results.length) { await app(c, 'POST', 'results', { results }); writeFileSync(outbox, '[]'); }

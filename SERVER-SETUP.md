@@ -266,7 +266,7 @@ The full description is in [TALLY.md](TALLY.md). Short version:
 
 1. **Settings → Tally → Names.** Within a minute the app has read Tally's ledgers and stock items. Fix every row marked **Not in Tally**: pick the right Tally name, or create the ledger in Tally and press **Read from Tally again**.
 2. **Test on a copy of the company first.** In Tally, back up the company and restore it under a test name. Put the test name in Settings, switch **Send entries to Tally** on, and let the accountant check a purchase bill, a payment, an expense and a cancel, as listed in TALLY.md under *Check on a test company first*.
-3. When the accountant is happy: put the **real** company name back, set the start date, and switch **Send entries to Tally** on.
+3. When the accountant is happy: put the **real** company name back, set the start date, and switch **Send entries to Tally** on. Entries sent during the test went only to the test company and count as done. So when you switch, set the **start date** to a day after the last entry sent during the test: earlier entries are never sent, and the accountant enters them in the real company by hand, as today.
 4. **Settings → Tally → Entries** shows every entry: *In Tally*, *Waiting*, *On hold* (with the reason) or *Refused by Tally* (with Tally's reason). Fix the cause and press **Retry**.
 
 **Two rules for the accountant:**
