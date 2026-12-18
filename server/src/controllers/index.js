@@ -19,6 +19,7 @@ import { dashboard as dashboardData } from '../services/dashboardService.js';
 import * as reports from '../services/reportService.js';
 import { can } from '../config/permissions.js';
 import * as tally from '../services/tallyService.js';
+import * as link from '../services/linkService.js';
 import { changed as dataChanged } from '../services/liveBackupService.js';
 import { fileURLToPath } from 'node:url';
 
@@ -26,8 +27,13 @@ const id = (req) => Number(req.params.id);
 const reason = (req) => V.cancelSchema.parse(req.body).reason;
 
 export const auth = {
-  login: async (req, res) => res.json(await users.login(V.loginSchema.parse(req.body))),
-  me: (req, res) => res.json(users.profile(req.user)),
+  login: async (req, res) => {
+    const r = await users.login(V.loginSchema.parse(req.body));
+    res.json({ ...r, user: { ...r.user, ...link.unitInfo(r.user) } });
+  },
+  // The owner arriving from Unit 2 with a one-time pass (see services/linkService.js).
+  linkLogin: async (req, res) => res.json(await link.loginWithPass(V.linkLoginSchema.parse(req.body).pass)),
+  me: (req, res) => res.json({ ...users.profile(req.user), ...link.unitInfo(req.user) }),
   changePassword: async (req, res) => res.json(await users.changePassword(req.user, V.changePasswordSchema.parse(req.body))),
 };
 
@@ -216,4 +222,11 @@ export const dashboardCtl = { get: async (req, res) => res.json(await dashboardD
 export const reportCtl = {
   catalog: (req, res) => res.json(reports.catalog(req.user)),
   run: async (req, res) => res.json(await reports.runReport(req.params.key, req.query, req.user)),
+};
+
+// The link to the other unit, for the owner.
+export const linkCtl = {
+  summary: async (_req, res) => res.json(await link.ownSummary()),
+  both: async (_req, res) => res.json(await link.bothUnits()),
+  pass: (req, res) => res.json(link.makePass(req.user)),
 };

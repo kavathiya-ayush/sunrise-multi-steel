@@ -7,6 +7,7 @@
 //   5. Backups: the backup_runs table.
 //   6. Billets: the billet_sizes and billet_entries tables.
 //   7. A cancelled purchase no longer blocks entering the same supplier invoice again.
+//   8. The link to Unit 2: the link_passes and link_status tables.
 import { readFile } from 'node:fs/promises';
 import mysql from 'mysql2/promise';
 import { env } from '../config/env.js';
@@ -32,13 +33,14 @@ try {
 
   // New tables exactly as schema.sql defines them.
   const schema = await readFile(new URL('../../../database/schema.sql', import.meta.url), 'utf8');
-  for (const table of ['expense_types', 'expenses', 'labourers', 'labour_payments', 'purchase_files', 'backup_runs', 'billet_sizes', 'billet_entries', 'tally_settings', 'tally_names', 'tally_sync']) {
+  for (const table of ['expense_types', 'expenses', 'labourers', 'labour_payments', 'purchase_files', 'backup_runs', 'billet_sizes', 'billet_entries', 'tally_settings', 'tally_names', 'tally_sync', 'link_passes', 'link_status']) {
     const ddl = schema.match(new RegExp(`CREATE TABLE ${table} \\([\\s\\S]*?\\n\\);`))[0].replace('CREATE TABLE', 'CREATE TABLE IF NOT EXISTS');
     await conn.query(ddl);
     console.log(`Table ${table} ready`);
   }
 
   await conn.query("INSERT IGNORE INTO tally_settings (id, config) VALUES (1, '{}')");
+  await conn.query('INSERT IGNORE INTO link_status (id) VALUES (1)');
   // Columns added to tally_sync after it first shipped.
   for (const [col, ddl] of [['unsure', 'TINYINT(1) NOT NULL DEFAULT 0'], ['tally_no', 'VARCHAR(60) NULL'], ['tally_type', 'VARCHAR(100) NULL'], ['tally_date', 'DATE NULL']]) {
     if (!(await column('tally_sync', col))) { await conn.query(`ALTER TABLE tally_sync ADD COLUMN ${col} ${ddl} AFTER tally_vch_id`); console.log(`tally_sync: added ${col}`); }

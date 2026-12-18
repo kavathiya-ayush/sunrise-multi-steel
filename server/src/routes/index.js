@@ -2,13 +2,17 @@ import express, { Router } from 'express';
 import { UPLOAD_TYPES, MAX_FILE_BYTES } from '../services/fileService.js';
 import { authenticate, allow } from '../middleware/auth.js';
 import {
-  auth, userCtl, materialCtl, stockCtl, supplierCtl, purchaseCtl, paymentCtl, expenseCtl, labourCtl, settingsCtl, dashboardCtl, reportCtl, backupCtl, phoneCtl, billetCtl, tallyCtl,
+  auth, userCtl, materialCtl, stockCtl, supplierCtl, purchaseCtl, paymentCtl, expenseCtl, labourCtl, settingsCtl, dashboardCtl, reportCtl, backupCtl, phoneCtl, billetCtl, tallyCtl, linkCtl,
 } from '../controllers/index.js';
 import { helperAuth } from '../services/tallyService.js';
+import { summaryAuth } from '../services/linkService.js';
 
 const r = Router();
 
 r.post('/auth/login', auth.login);
+// The link to Unit 2: the owner arriving with a one-time pass, and the totals Unit 2 asks for (see services/linkService.js).
+r.post('/auth/link-login', auth.linkLogin);
+r.get('/link/summary', summaryAuth, linkCtl.summary);
 // The Tally helper program signs in with its own code (Settings > Tally), not a user login.
 r.get('/tally/helper/work', helperAuth, tallyCtl.work);
 r.post('/tally/helper/results', helperAuth, express.json({ limit: '25mb' }), tallyCtl.results);
@@ -17,6 +21,8 @@ r.get('/auth/me', auth.me);
 r.post('/auth/change-password', auth.changePassword);
 
 r.get('/dashboard', allow('dashboard.view'), dashboardCtl.get);
+r.get('/link/both', allow('units.switch'), linkCtl.both);
+r.post('/link/pass', allow('units.switch'), linkCtl.pass);
 
 r.get('/users', allow('users.manage'), userCtl.list);
 r.post('/users', allow('users.manage'), userCtl.create);

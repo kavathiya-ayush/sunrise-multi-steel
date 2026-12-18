@@ -1,12 +1,31 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
-import { LayoutDashboard, LogOut, Menu, X, KeyRound, Ellipsis } from 'lucide-react';
+import { LayoutDashboard, LogOut, Menu, X, KeyRound, Ellipsis, ArrowLeftRight, Loader2, Building2 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { useSettings } from '../hooks/useSettings';
 import { ROLE_LABEL } from '../utils/format';
 import { cx } from '../components/ui';
+import { useFeedback } from '../components/feedback';
+import { api } from '../services/api';
 import { ChangePasswordModal } from '../pages/ChangePasswordModal';
 import { SECTIONS, activeTab } from './sections';
+
+/** The owner's one-click move to the other unit's app, already logged in (one-time pass, 60 seconds). */
+function SwitchUnit({ other }) {
+  const { toast } = useFeedback();
+  const [busy, setBusy] = useState(false);
+  const go = async () => {
+    setBusy(true);
+    try { const { url } = await api.post('/link/pass'); window.location.assign(url); }
+    catch (e) { toast(e.message, 'bad'); setBusy(false); }
+  };
+  return (
+    <button onClick={go} disabled={busy} className="flex h-10 w-full items-center gap-3 rounded-lg border border-white/12 px-3 text-left text-sm text-navy-text hover:border-white/25 hover:text-white disabled:opacity-60">
+      {busy ? <Loader2 size={17} className="animate-spin" /> : <ArrowLeftRight size={17} strokeWidth={1.6} className="text-heat-straw" />}
+      <span className="min-w-0 flex-1 truncate">Open {other.name}, {other.label.toLowerCase()}</span>
+    </button>
+  );
+}
 
 function NavItem({ to, label, icon: Icon, active }) {
   return (
@@ -48,8 +67,10 @@ export function AppLayout() {
           <p className="mt-1 text-[12px] text-navy-muted">Multi Steel Pvt. Ltd.</p>
         </div>
       </div>
+      {user.other && <div className="px-3 pt-2"><SwitchUnit other={user.other} /></div>}
       <nav className="flex flex-1 flex-col gap-1 overflow-y-auto px-3 pt-4 pb-4">
         {can('dashboard.view') && <NavItem to="/" label="Dashboard" icon={LayoutDashboard} active={location.pathname === '/'} />}
+        {user.other && <NavItem to="/units" label="Both units" icon={Building2} active={location.pathname === '/units'} />}
         {SECTIONS.map((s) => {
           const first = s.tabs.find((t) => !t.perm || can(t.perm));
           return first && <NavItem key={s.key} to={first.to} label={s.label} icon={s.icon} active={current === s.key} />;

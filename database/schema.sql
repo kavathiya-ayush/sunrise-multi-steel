@@ -6,7 +6,7 @@ CREATE DATABASE IF NOT EXISTS steel_plant CHARACTER SET utf8mb4 COLLATE utf8mb4_
 USE steel_plant;
 
 SET FOREIGN_KEY_CHECKS = 0;
-DROP TABLE IF EXISTS tally_sync, tally_names, tally_settings, billet_entries, billet_sizes, backup_runs, audit_logs, purchase_files, labour_payments, labourers, expenses, expense_types, payment_allocations, payments, supplier_opening_balances,
+DROP TABLE IF EXISTS link_status, link_passes, tally_sync, tally_names, tally_settings, billet_entries, billet_sizes, backup_runs, audit_logs, purchase_files, labour_payments, labourers, expenses, expense_types, payment_allocations, payments, supplier_opening_balances,
   stock_adjustments, stock_transactions, purchase_items, purchases, suppliers, materials,
   material_categories, doc_sequences, company_settings, users;
 SET FOREIGN_KEY_CHECKS = 1;
@@ -471,6 +471,23 @@ CREATE TABLE tally_sync (
   FOREIGN KEY (done_by) REFERENCES users(id)
 );
 
+-- The link to Unit 2 (rolling mill), for the owner: see server/src/services/linkService.js.
+-- Each one-time switch pass, so a copied switch link can't be opened twice.
+CREATE TABLE link_passes (
+  jti       CHAR(36) PRIMARY KEY,
+  used_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- The other unit's summary as last seen, so the owner sees "last seen 10:42" when it can't be reached.
+CREATE TABLE link_status (
+  id         TINYINT PRIMARY KEY DEFAULT 1,
+  summary    MEDIUMTEXT NULL,
+  seen_at    DATETIME NULL,
+  tried_at   DATETIME NULL,
+  error      VARCHAR(300) NULL,
+  CHECK (id = 1)
+);
+
 CREATE TABLE audit_logs (
   id         BIGINT AUTO_INCREMENT PRIMARY KEY,
   user_id    INT NULL,
@@ -500,3 +517,4 @@ INSERT INTO material_categories (name) VALUES
   ('Furnace Consumables'),('Furnace Stores'),('Laboratory Consumables');
 
 INSERT INTO tally_settings (id, config) VALUES (1, '{}');
+INSERT INTO link_status (id) VALUES (1);

@@ -12,6 +12,7 @@ import { BackupsPage } from './pages/BackupsPage';
 import { TallyPage } from './pages/TallyPage';
 import { BilletEntriesPage, BilletStockPage } from './features/billets/BilletPages';
 import { PhonesPage } from './pages/PhonesPage';
+import { SwitchPage, UnitsPage } from './features/units/UnitPages';
 import { DashboardPage } from './features/dashboard/DashboardPage';
 import { MaterialsPage } from './features/stock/MaterialsPage';
 import { StockEntriesPage } from './features/stock/MovementPages';
@@ -62,8 +63,10 @@ export default function App() {
         <BrowserRouter>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
+            <Route path="/switch" element={<SwitchPage />} />
             <Route element={<Protected />}>
               <Route index element={page('dashboard.view', <DashboardPage />)} />
+              <Route path="units" element={page('units.switch', <UnitsPage />)} />
               <Route element={<Section id="stock" />}>
                 <Route path="stock" element={<Navigate to="/stock/current" replace />} />
                 <Route path="stock/current" element={page('stock.view', <CurrentStockPage />)} />

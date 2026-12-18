@@ -44,6 +44,7 @@ export const PERMISSIONS = {
   'tally.manage':        BOSS,          // the Tally link: settings, names, what was sent
   'users.manage':        ['ADMIN'],
   'settings.manage':     ['ADMIN'],
+  'units.switch':        ['ADMIN'],           // the owner: switch to the other unit, Both units dashboard
 };
 
 export const can = (role, perm) => Boolean(PERMISSIONS[perm]?.includes(role));

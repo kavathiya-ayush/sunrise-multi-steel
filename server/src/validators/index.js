@@ -242,3 +242,6 @@ export const tallyEntrySchema = z.object({
   doc_id: z.coerce.number().int().positive(),
   action: z.enum(['create', 'cancel']),
 });
+
+/** The one-time pass from the other unit (see services/linkService.js). */
+export const linkLoginSchema = z.object({ pass: z.string().min(20).max(2000) });
